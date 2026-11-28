@@ -55,6 +55,7 @@ const pageTitle = computed(() => {
     { prefix: '/estudiantes',             title: 'Estudiantes' },
     { prefix: '/perfil',                  title: 'Perfil' },
     { prefix: '/activos',                 title: 'Activos' },
+    { prefix: '/traslados',               title: 'Traslados' },
     { prefix: '/pendientes',              title: 'Pendientes' },
     { prefix: '/calendario',              title: 'Calendario' },
     { prefix: '/inventario',              title: 'Inventario' },

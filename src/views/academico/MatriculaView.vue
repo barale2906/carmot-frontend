@@ -302,6 +302,15 @@
               <NavIcon name="school" class="size-4" />
             </button>
             <button
+              v-if="can('tra_trasladoCrear') && puedeTrasladar(row)"
+              type="button"
+              class="rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Trasladar de programación, curso o sede"
+              @click="openTraslado(row)"
+            >
+              <NavIcon name="swap_horiz" class="size-4" />
+            </button>
+            <button
               v-if="canEditar"
               type="button"
               class="rounded p-1.5 text-slate-500 transition-colors hover:bg-blue-100 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -358,6 +367,16 @@
       :matricula="estadoAcademicoMatricula"
       :can-cambiar="can('aca_matriculaEstado')"
       @changed="onEstadoAcademicoChanged"
+    />
+
+    <!-- ── Modal: traslado (programación, curso o sede) ───────────────────── -->
+    <TrasladoModal
+      v-model="trasladoOpen"
+      :matricula="trasladoMatricula"
+      :sedes="sedesRef"
+      :cursos="cursosRef"
+      :puede-acordar-pago="can('tra_trasladoPagoAcordado')"
+      @saved="onTrasladado"
     />
 
     <!-- ── Wizard: nueva matrícula ────────────────────────────────────────── -->
@@ -535,29 +554,14 @@
     >
       <form class="flex flex-col gap-5 pb-2" @submit.prevent="submitEdit">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormSelect
-            v-model="form.curso_id"
-            label="Curso"
-            help="Programa académico de la matrícula."
-            :options="[{ value: '', label: 'Seleccionar curso...' }, ...cursosFormOptions]"
-            :error="fieldErrors.curso_id?.[0]"
-          />
-          <FormSelect
-            v-model="form.ciclo_id"
-            label="Ciclo"
-            help="Cohorte o periodo dentro del curso."
-            :options="[{ value: '', label: 'Seleccionar ciclo...' }, ...editCiclosOptions]"
-            :error="fieldErrors.ciclo_id?.[0]"
-          />
-          <FormSelect
-            v-if="programacionesOpciones.length || programacionesLoading"
-            v-model="form.programacion_id"
-            label="Programación (jornada)"
-            help="Jornada elegida; algunos descuentos aplican solo a ciertas jornadas."
-            :options="[{ value: '', label: 'Sin programación' }, ...programacionesOpciones]"
-            :disabled="programacionesLoading"
-            :error="fieldErrors.programacion_id?.[0]"
-          />
+          <!-- La ubicación académica solo cambia por un traslado -->
+          <div class="rounded-lg bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-2">
+            <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Ubicación académica</p>
+            <p class="mt-1">{{ selected?.curso?.nombre ?? '—' }} · {{ selected?.ciclo?.nombre ?? '—' }}</p>
+            <p class="mt-1 text-xs text-slate-500">
+              Para cambiar la sede, el curso, el ciclo o la jornada usa la acción «Trasladar» del listado.
+            </p>
+          </div>
           <FormSelect
             v-model="form.estudiante_id"
             label="Estudiante"
@@ -614,27 +618,6 @@
             ]"
             :error="fieldErrors.status?.[0]"
           />
-        </div>
-
-        <!-- Cambio de curso, ciclo o programación: el usuario decide si se recalculan los descuentos -->
-        <div v-if="cambioAfectaDescuentos" class="space-y-3 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
-          <DescuentosMatriculaPanel :preview="descuentosPreview" :loading="descuentosLoading" />
-          <label class="flex cursor-pointer items-start gap-3 text-sm text-slate-700">
-            <input
-              v-model="form.recalcular_descuentos"
-              type="checkbox"
-              class="mt-0.5 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-            />
-            <span>
-              <span class="font-medium">Recalcular los descuentos con estos datos</span>
-              <span class="block text-xs text-slate-500">
-                Si no lo marcas, se conservan los descuentos pactados al matricular.
-              </span>
-            </span>
-          </label>
-          <p v-if="fieldErrors.recalcular_descuentos?.[0]" class="text-xs text-red-600">
-            {{ fieldErrors.recalcular_descuentos[0] }}
-          </p>
         </div>
 
         <FormTextarea
@@ -828,12 +811,13 @@ import FormTextarea from '@/components/forms/FormTextarea.vue'
 import FormInputSearch from '@/components/forms/FormInputSearch.vue'
 import MatriculaWizardModal from '@/components/academico/MatriculaWizardModal.vue'
 import MatriculaEstadoAcademicoModal from '@/components/academico/MatriculaEstadoAcademicoModal.vue'
+import TrasladoModal from '@/components/traslados/TrasladoModal.vue'
+import { puedeTrasladar } from '@/utils/traslados.js'
 import { OPCIONES_ESTADO_ACADEMICO, claseEstadoAcademico } from '@/utils/estadoAcademico.js'
 import MatriculaPrintModal  from '@/components/academico/MatriculaPrintModal.vue'
 import MatriculaDocumentosModal from '@/components/academico/MatriculaDocumentosModal.vue'
 import { buildPrintDataFromRecord, fetchAllPoblaciones } from '@/composables/useMatriculaWizard.js'
 
-import DescuentosMatriculaPanel from '@/components/academico/DescuentosMatriculaPanel.vue'
 import matriculaService from '@/services/matriculaService.js'
 import cicloService     from '@/services/cicloService.js'
 import sedeService      from '@/services/sedeService.js'
@@ -841,7 +825,6 @@ import estudianteService from '@/services/estudianteService.js'
 import referidoService  from '@/services/referidoService.js'
 import { useNotification } from '@/composables/useNotification'
 import { usePermisos } from '@/composables/usePermisos.js'
-import { useDescuentosMatricula } from '@/composables/useDescuentosMatricula.js'
 import { nombreCompleto } from '@/utils/formatters.js'
 
 const route = useRoute()
@@ -938,9 +921,6 @@ async function ensurePrintLookups() {
 
 // ─── Formulario de edición ────────────────────────────────────────────────────
 const EMPTY_FORM = () => ({
-  curso_id:           '',
-  ciclo_id:           '',
-  programacion_id:    '',
   estudiante_id:      '',
   matriculado_por_id: '',
   comercial_id:       '',
@@ -948,65 +928,13 @@ const EMPTY_FORM = () => ({
   fecha_inicio:       '',
   monto:              '',
   observaciones:      '',
-  status:             '1',
-  recalcular_descuentos: false
+  status:             '1'
 })
 
 const form        = reactive(EMPTY_FORM())
 const fieldErrors = ref({})
-const editCiclosOptions = ref([])
-
-// Programaciones del curso y vista previa de descuentos para la edición
-const {
-  programacionesOpciones, programacionesLoading, cargarProgramaciones,
-  preview: descuentosPreview, previewLoading: descuentosLoading, consultarDescuentos, limpiarDescuentos
-} = useDescuentosMatricula()
-
-/** Curso, ciclo y programación con los que se guardó la matrícula, para detectar cambios que afecten descuentos. */
-const editOriginal = ref(null)
-
-const cambioAfectaDescuentos = computed(() => {
-  const o = editOriginal.value
-  return !!o && (
-    form.curso_id !== o.curso_id ||
-    form.ciclo_id !== o.ciclo_id ||
-    form.programacion_id !== o.programacion_id
-  )
-})
-
-// Al cambiar el curso en la edición se recargan sus programaciones y se descarta la elegida si ya no aplica
-watch(() => form.curso_id, async (curso, anterior) => {
-  if (!modals.edit || !selected.value || curso === anterior) return
-  await cargarProgramaciones(selected.value.sede_id, curso)
-  if (!programacionesOpciones.value.some(o => o.value === form.programacion_id)) form.programacion_id = ''
-})
-
-// Con un cambio relevante se consulta qué descuentos aplicarían; si no, se apaga la opción de recalcular
-watch(
-  [cambioAfectaDescuentos, () => form.curso_id, () => form.ciclo_id, () => form.programacion_id, () => form.fecha_matricula],
-  () => {
-    if (!cambioAfectaDescuentos.value) {
-      form.recalcular_descuentos = false
-      limpiarDescuentos()
-      return
-    }
-    consultarDescuentos({
-      sedeId:         selected.value?.sede_id,
-      cursoId:        form.curso_id,
-      cicloId:        form.ciclo_id,
-      programacionId: form.programacion_id,
-      precioId:       selected.value?.lp_precio_producto_id,
-      fecha:          form.fecha_matricula
-    })
-  }
-)
-
 // ─── Computed: opciones de selectores ────────────────────────────────────────
 const cursosOptions = computed(() =>
-  cursosRef.value.map(c => ({ value: String(c.id), label: c.nombre }))
-)
-
-const cursosFormOptions = computed(() =>
   cursosRef.value.map(c => ({ value: String(c.id), label: c.nombre }))
 )
 
@@ -1159,6 +1087,18 @@ function onEstadoAcademicoChanged() {
   Promise.all([loadData(), loadStatistics()])
 }
 
+// ─── Traslado ────────────────────────────────────────────────────────────────
+const trasladoOpen      = ref(false)
+const trasladoMatricula = ref(null)
+
+function openTraslado(row) {
+  trasladoMatricula.value = row
+  trasladoOpen.value      = true
+}
+function onTrasladado() {
+  Promise.all([loadData(), loadStatistics()])
+}
+
 // ─── Wizard: crear ────────────────────────────────────────────────────────────
 function openCreate() {
   referidoLead.value = null
@@ -1261,15 +1201,11 @@ async function openDetail(row) {
 }
 
 // ─── Modal: editar ────────────────────────────────────────────────────────────
-async function openEdit(row) {
+function openEdit(row) {
   selected.value    = row
   fieldErrors.value = {}
 
   Object.assign(form, {
-    curso_id:           String(row.curso_id          ?? ''),
-    ciclo_id:           String(row.ciclo_id           ?? ''),
-    programacion_id:    String(row.programacion_id    ?? ''),
-    recalcular_descuentos: false,
     estudiante_id:      String(row.estudiante_id      ?? ''),
     matriculado_por_id: String(row.matriculado_por_id ?? ''),
     comercial_id:       String(row.comercial_id       ?? ''),
@@ -1279,25 +1215,6 @@ async function openEdit(row) {
     observaciones:      row.observaciones  ?? '',
     status:             String(row.status  ?? '1')
   })
-
-  editCiclosOptions.value = ciclosRef.value
-    .filter(c => !form.curso_id || String(c.curso_id) === String(form.curso_id))
-    .map(c => ({ value: String(c.id), label: c.nombre }))
-
-  if (!editCiclosOptions.value.length && form.curso_id) {
-    try {
-      const res = await cicloService.getAll({ curso_id: form.curso_id, status: 1, per_page: 100 })
-      editCiclosOptions.value = (res.data ?? []).map(c => ({ value: String(c.id), label: c.nombre }))
-    } catch { /* silencioso */ }
-  }
-
-  editOriginal.value = {
-    curso_id:        form.curso_id,
-    ciclo_id:        form.ciclo_id,
-    programacion_id: form.programacion_id
-  }
-  limpiarDescuentos()
-  await cargarProgramaciones(row.sede_id, form.curso_id)
 
   modals.edit = true
 }
@@ -1312,10 +1229,6 @@ async function submitEdit() {
   fieldErrors.value = {}
   try {
     const payload = {}
-    if (form.curso_id)           payload.curso_id            = Number(form.curso_id)
-    if (form.ciclo_id)           payload.ciclo_id            = Number(form.ciclo_id)
-    payload.programacion_id = form.programacion_id ? Number(form.programacion_id) : null
-    if (cambioAfectaDescuentos.value) payload.recalcular_descuentos = form.recalcular_descuentos
     if (form.estudiante_id)      payload.estudiante_id       = Number(form.estudiante_id)
     if (form.matriculado_por_id) payload.matriculado_por_id  = Number(form.matriculado_por_id)
     if (form.comercial_id)       payload.comercial_id        = Number(form.comercial_id)

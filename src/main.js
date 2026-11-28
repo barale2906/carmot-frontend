@@ -14,6 +14,8 @@ import ActivosView from './views/ActivosView.vue'
 import ActivosLayout from './layouts/ActivosLayout.vue'
 import ActCategoriasView from './views/activos/ActCategoriasView.vue'
 import ActTrasladosView from './views/activos/ActTrasladosView.vue'
+import TrasladosLayout from './layouts/TrasladosLayout.vue'
+import TrasladosView from './views/traslados/TrasladosView.vue'
 import FormulariosLayout from './layouts/FormulariosLayout.vue'
 import ConfiguracionLayout from './layouts/ConfiguracionLayout.vue'
 import SedesLayout from './layouts/SedesLayout.vue'
@@ -127,6 +129,20 @@ const routes = [
           { path: '',           name: 'Activos',             component: ActivosView, meta: { permission: 'act_activos' } },
           { path: 'traslados',  name: 'ActivosTraslados',    component: ActTrasladosView, meta: { permission: ['act_activos', 'act_activoRecibir'] } },
           { path: 'categorias', name: 'ActivosCategorias',   component: ActCategoriasView, meta: { permission: 'act_categorias' } }
+        ]
+      }
+    ]
+  },
+  {
+    path: '/traslados',
+    component: MainLayout,
+    children: [
+      {
+        path: '',
+        component: TrasladosLayout,
+        children: [
+          { path: '',            name: 'Traslados',            component: TrasladosView, meta: { permission: 'tra_traslados' } },
+          { path: 'nivelaciones', name: 'TrasladosNivelaciones', component: TrasladosView, meta: { permission: 'tra_trasladoNivelacion', nivelaciones: true } }
         ]
       }
     ]
