@@ -24,7 +24,13 @@
             label="Nombre o documento"
             placeholder="Ej: Juan Pérez o 1234567890"
             help="Busca por nombre, apellido o número de documento."
+            autocomplete="off"
+            role="combobox"
+            aria-expanded="true"
+            :aria-controls="idLista"
+            :aria-activedescendant="resultadosBusqueda.length ? idOpcion(indiceActivo) : undefined"
             @input="onBusquedaInput"
+            @keydown="alPresionarTeclaBusqueda"
           />
         </div>
         <div class="flex items-end">
@@ -38,12 +44,18 @@
           </button>
         </div>
       </div>
-      <div v-if="resultadosBusqueda.length" class="mt-3 overflow-hidden rounded-lg border border-black/10">
+      <div v-if="resultadosBusqueda.length" :id="idLista" role="listbox" aria-label="Estudiantes encontrados" class="mt-3 overflow-hidden rounded-lg border border-black/10">
         <button
-          v-for="est in resultadosBusqueda"
+          v-for="(est, i) in resultadosBusqueda"
+          :id="idOpcion(i)"
           :key="est.id"
           type="button"
-          class="flex w-full items-center justify-between border-b border-black/5 px-4 py-3 text-left text-sm transition-colors last:border-0 hover:bg-slate-50 focus:outline-none focus:ring-inset focus:ring-2 focus:ring-blue-500"
+          role="option"
+          tabindex="-1"
+          :aria-selected="i === indiceActivo"
+          class="flex w-full items-center justify-between border-b border-black/5 px-4 py-3 text-left text-sm transition-colors last:border-0 focus:outline-none"
+          :class="i === indiceActivo ? 'bg-blue-50' : 'hover:bg-slate-50'"
+          @mousemove="indiceActivo = i"
           @click="seleccionarEstudiante(est)"
         >
           <span class="font-medium text-slate-900">{{ est.name ?? [est.primer_nombre, est.primer_apellido].filter(Boolean).join(' ') }}</span>
@@ -739,6 +751,7 @@ import { useRoute, useRouter }    from 'vue-router'
 import Logo                       from '@/components/Logo.vue'
 import TurnoCajaAviso             from '@/components/financiero/libroDiario/TurnoCajaAviso.vue'
 import BotonVolver                from '@/components/forms/BotonVolver.vue'
+import { useNavegacionResultados } from '@/composables/useNavegacionResultados.js'
 import { useVolver }              from '@/composables/useVolver.js'
 import { turnoCajaActivoId, turnoCajaActivoSedeId } from '@/composables/useTurnoCaja.js'
 import FormInputSearch             from '@/components/forms/FormInputSearch.vue'
@@ -771,6 +784,19 @@ const currentUser = ref(null)
 const esSuperusuario = computed(() => (currentUser.value?.roles || []).some((r) => (typeof r === 'string' ? r : r?.name) === 'superusuario'))
 
 // ─── Búsqueda de estudiante ───────────────────────────────────────────────────
+const { indiceActivo, idLista, idOpcion, alPresionarTecla } = useNavegacionResultados(resultadosBusqueda, seleccionarEstudiante)
+
+/** Enter elige el resultado resaltado; sin resultados lanza la búsqueda (igual que el botón). */
+function alPresionarTeclaBusqueda(evento) {
+  if (evento.key === 'Enter' && !resultadosBusqueda.value.length) {
+    evento.preventDefault()
+    clearTimeout(searchTimer)
+    buscarEstudiante()
+    return
+  }
+  alPresionarTecla(evento)
+}
+
 const busqueda           = ref('')
 const resultadosBusqueda = ref([])
 const buscando           = ref(false)

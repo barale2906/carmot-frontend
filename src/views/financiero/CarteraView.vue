@@ -78,8 +78,14 @@
                   v-model="busquedaEst"
                   type="search"
                   placeholder="Nombre o documento..."
+                  autocomplete="off"
+                  role="combobox"
+                  aria-expanded="true"
+                  :aria-controls="idListaEst"
+                  :aria-activedescendant="resultadosEst.length ? idOpcionEst(indiceActivoEst) : undefined"
                   class="w-full rounded-lg border-0 bg-[#f3f3f5] py-2 pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   @input="onBusquedaEstInput"
+                  @keydown="alPresionarTeclaEst"
                 />
                 <!-- Dropdown de resultados -->
                 <div
@@ -87,18 +93,24 @@
                   class="absolute left-0 top-full z-10 mt-1 w-full overflow-hidden rounded-lg border border-black/10 bg-white shadow-lg"
                 >
                   <div v-if="buscandoEst" class="px-4 py-3 text-sm text-slate-500">Buscando...</div>
-                  <template v-else-if="resultadosEst.length">
+                  <div v-else-if="resultadosEst.length" :id="idListaEst" role="listbox" aria-label="Estudiantes encontrados">
                     <button
-                      v-for="est in resultadosEst"
+                      v-for="(est, i) in resultadosEst"
+                      :id="idOpcionEst(i)"
                       :key="est.id"
                       type="button"
-                      class="flex w-full items-center justify-between border-b border-black/5 px-4 py-3 text-left text-sm transition-colors last:border-0 hover:bg-slate-50 focus:outline-none focus:ring-inset focus:ring-2 focus:ring-blue-500"
+                      role="option"
+                      tabindex="-1"
+                      :aria-selected="i === indiceActivoEst"
+                      class="flex w-full items-center justify-between border-b border-black/5 px-4 py-3 text-left text-sm transition-colors last:border-0 focus:outline-none"
+                      :class="i === indiceActivoEst ? 'bg-blue-50' : 'hover:bg-slate-50'"
+                      @mousemove="indiceActivoEst = i"
                       @mousedown.prevent="seleccionarEstudiante(est)"
                     >
                       <span class="truncate font-medium text-slate-900">{{ est.name ?? [est.primer_nombre, est.primer_apellido].filter(Boolean).join(' ') }}</span>
                       <span class="ml-2 shrink-0 text-xs text-slate-500">{{ est.documento ?? est.email }}</span>
                     </button>
-                  </template>
+                  </div>
                   <p v-else-if="sinResultadosEst" class="px-4 py-3 text-sm text-slate-500">Sin resultados.</p>
                 </div>
               </div>
@@ -165,14 +177,15 @@
           <div class="flex w-full flex-wrap items-end gap-2 sm:w-auto">
             <button
               type="button"
-              title="Muestra únicamente cuotas con saldo pendiente de pago (estado Activa o Abonada)."
+              title="Por defecto solo se muestran las cuotas que se deben. Actívalo para ver también las pagadas y las anuladas (primero lo que se debe, luego lo pagado y al final lo anulado)."
               class="flex h-9 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
-              :class="filters.solo_pendientes
+              :class="filters.ver_todas
                 ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-              @click="togglePendientes"
+              :aria-pressed="filters.ver_todas"
+              @click="filters.ver_todas = !filters.ver_todas"
             >
-              Solo pendientes
+              Incluir pagadas y anuladas
             </button>
 
             <button
@@ -568,6 +581,7 @@ import carteraService from '@/services/carteraService.js'
 import estudianteService from '@/services/estudianteService.js'
 import cursoService   from '@/services/cursoService.js'
 import cicloService   from '@/services/cicloService.js'
+import { useNavegacionResultados } from '@/composables/useNavegacionResultados.js'
 
 // ─── Estado del listado ───────────────────────────────────────────────────────
 const grupos             = ref([])
@@ -591,7 +605,7 @@ const filters = reactive({
   ciclo_id:        '',
   fecha_desde:     '',
   fecha_hasta:     '',
-  solo_pendientes: false,
+  ver_todas:       false,
   solo_vencidas:   false,
   con_transferencia_pendiente: false,
 })
@@ -643,7 +657,7 @@ const hayFiltros = computed(() =>
   filters.estudiante_id || filters.status !== '' || filters.concepto ||
   filters.curso_id || filters.ciclo_id ||
   filters.fecha_desde || filters.fecha_hasta ||
-  filters.solo_pendientes || filters.solo_vencidas || filters.con_transferencia_pendiente
+  filters.ver_todas || filters.solo_vencidas || filters.con_transferencia_pendiente
 )
 
 function statusBadgeVariant(status) {
@@ -685,7 +699,8 @@ async function loadCartera(page = 1) {
     if (filters.ciclo_id)        params.ciclo_id         = filters.ciclo_id
     if (filters.fecha_desde)     params.fecha_desde      = filters.fecha_desde
     if (filters.fecha_hasta)     params.fecha_hasta      = filters.fecha_hasta
-    if (filters.solo_pendientes) params.solo_pendientes  = true
+    // Cartera = lo que se debe: sin elegir un estado concreto ni "incluir pagadas y anuladas" solo van las pendientes
+    if (!filters.ver_todas && filters.status === '') params.solo_pendientes = true
     if (filters.solo_vencidas)   params.solo_vencidas    = true
     if (filters.con_transferencia_pendiente) params.con_transferencia_pendiente = true
 
@@ -740,6 +755,13 @@ const sinResultadosEst     = ref(false)
 const estudianteSeleccionado = ref(null)  // { id, nombre, documento }
 let   searchTimerEst       = null
 
+const {
+  indiceActivo: indiceActivoEst,
+  idLista:      idListaEst,
+  idOpcion:     idOpcionEst,
+  alPresionarTecla: alPresionarTeclaEst,
+} = useNavegacionResultados(resultadosEst, seleccionarEstudiante)
+
 function onBusquedaEstInput() {
   clearTimeout(searchTimerEst)
   sinResultadosEst.value = false
@@ -787,14 +809,8 @@ function limpiarEstudiante() {
 }
 
 // ─── Filtros ──────────────────────────────────────────────────────────────────
-function togglePendientes() {
-  filters.solo_pendientes = !filters.solo_pendientes
-  if (filters.solo_pendientes) filters.solo_vencidas = false
-}
-
 function toggleVencidas() {
   filters.solo_vencidas = !filters.solo_vencidas
-  if (filters.solo_vencidas) filters.solo_pendientes = false
 }
 
 function limpiarFiltros() {
@@ -810,7 +826,7 @@ function limpiarFiltros() {
   ciclosRef.value              = []
   filters.fecha_desde          = ''
   filters.fecha_hasta          = ''
-  filters.solo_pendientes      = false
+  filters.ver_todas            = false
   filters.solo_vencidas        = false
   filters.con_transferencia_pendiente = false
 }
@@ -822,7 +838,7 @@ function goToPage(page) {
 watch(() => filters.status,          () => loadCartera(1))
 watch(() => filters.concepto,        () => loadCartera(1))
 watch(() => filters.ciclo_id,        () => loadCartera(1))
-watch(() => filters.solo_pendientes, () => loadCartera(1))
+watch(() => filters.ver_todas,       () => loadCartera(1))
 watch(() => filters.solo_vencidas,   () => loadCartera(1))
 watch(() => filters.con_transferencia_pendiente, () => loadCartera(1))
 

@@ -20,6 +20,7 @@
       </span>
       <input
         :id="inputId"
+        ref="inputRef"
         type="search"
         :value="modelValue"
         :placeholder="placeholder"
@@ -42,7 +43,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import NavIcon from '@/components/icons/NavIcon.vue'
 import FormFieldHelp from '@/components/forms/FormFieldHelp.vue'
 
@@ -60,6 +61,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue'])
+
+const inputRef = ref(null)
+
+defineExpose({ focus: () => inputRef.value?.focus() })
 
 const inputId = computed(() => `search-${Math.random().toString(36).slice(2, 9)}`)
 
