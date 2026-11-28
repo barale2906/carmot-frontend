@@ -78,8 +78,14 @@
                   v-model="busquedaEst"
                   type="search"
                   placeholder="Nombre o documento..."
+                  autocomplete="off"
+                  role="combobox"
+                  aria-expanded="true"
+                  :aria-controls="idListaEst"
+                  :aria-activedescendant="resultadosEst.length ? idOpcionEst(indiceActivoEst) : undefined"
                   class="w-full rounded-lg border-0 bg-[#f3f3f5] py-2 pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   @input="onBusquedaEstInput"
+                  @keydown="alPresionarTeclaEst"
                 />
                 <!-- Dropdown de resultados -->
                 <div
@@ -87,18 +93,24 @@
                   class="absolute left-0 top-full z-10 mt-1 w-full overflow-hidden rounded-lg border border-black/10 bg-white shadow-lg"
                 >
                   <div v-if="buscandoEst" class="px-4 py-3 text-sm text-slate-500">Buscando...</div>
-                  <template v-else-if="resultadosEst.length">
+                  <div v-else-if="resultadosEst.length" :id="idListaEst" role="listbox" aria-label="Estudiantes encontrados">
                     <button
-                      v-for="est in resultadosEst"
+                      v-for="(est, i) in resultadosEst"
+                      :id="idOpcionEst(i)"
                       :key="est.id"
                       type="button"
-                      class="flex w-full items-center justify-between border-b border-black/5 px-4 py-3 text-left text-sm transition-colors last:border-0 hover:bg-slate-50 focus:outline-none focus:ring-inset focus:ring-2 focus:ring-blue-500"
+                      role="option"
+                      tabindex="-1"
+                      :aria-selected="i === indiceActivoEst"
+                      class="flex w-full items-center justify-between border-b border-black/5 px-4 py-3 text-left text-sm transition-colors last:border-0 focus:outline-none"
+                      :class="i === indiceActivoEst ? 'bg-blue-50' : 'hover:bg-slate-50'"
+                      @mousemove="indiceActivoEst = i"
                       @mousedown.prevent="seleccionarEstudiante(est)"
                     >
                       <span class="truncate font-medium text-slate-900">{{ est.name ?? [est.primer_nombre, est.primer_apellido].filter(Boolean).join(' ') }}</span>
                       <span class="ml-2 shrink-0 text-xs text-slate-500">{{ est.documento ?? est.email }}</span>
                     </button>
-                  </template>
+                  </div>
                   <p v-else-if="sinResultadosEst" class="px-4 py-3 text-sm text-slate-500">Sin resultados.</p>
                 </div>
               </div>
@@ -568,6 +580,7 @@ import carteraService from '@/services/carteraService.js'
 import estudianteService from '@/services/estudianteService.js'
 import cursoService   from '@/services/cursoService.js'
 import cicloService   from '@/services/cicloService.js'
+import { useNavegacionResultados } from '@/composables/useNavegacionResultados.js'
 
 // ─── Estado del listado ───────────────────────────────────────────────────────
 const grupos             = ref([])
@@ -739,6 +752,13 @@ const buscandoEst          = ref(false)
 const sinResultadosEst     = ref(false)
 const estudianteSeleccionado = ref(null)  // { id, nombre, documento }
 let   searchTimerEst       = null
+
+const {
+  indiceActivo: indiceActivoEst,
+  idLista:      idListaEst,
+  idOpcion:     idOpcionEst,
+  alPresionarTecla: alPresionarTeclaEst,
+} = useNavegacionResultados(resultadosEst, seleccionarEstudiante)
 
 function onBusquedaEstInput() {
   clearTimeout(searchTimerEst)
