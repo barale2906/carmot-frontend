@@ -12,6 +12,7 @@ const carteraService = {
    * Params: matricula_id, estudiante_id, sede_id, ciclo_id, curso_id, status,
    *         concepto (matricula|mensualidad), fecha_desde, fecha_hasta,
    *         solo_pendientes, solo_vencidas, per_page, page
+   *         (las cuotas de cada matrícula vienen primero las que se deben, luego las pagadas y al final las anuladas)
    */
   async getAll(params = {}) {
     const { data } = await api.get(BASE, { params })

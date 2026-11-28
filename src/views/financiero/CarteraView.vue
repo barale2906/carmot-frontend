@@ -177,14 +177,15 @@
           <div class="flex w-full flex-wrap items-end gap-2 sm:w-auto">
             <button
               type="button"
-              title="Muestra únicamente cuotas con saldo pendiente de pago (estado Activa o Abonada)."
+              title="Por defecto solo se muestran las cuotas que se deben. Actívalo para ver también las pagadas y las anuladas (primero lo que se debe, luego lo pagado y al final lo anulado)."
               class="flex h-9 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
-              :class="filters.solo_pendientes
+              :class="filters.ver_todas
                 ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-              @click="togglePendientes"
+              :aria-pressed="filters.ver_todas"
+              @click="filters.ver_todas = !filters.ver_todas"
             >
-              Solo pendientes
+              Incluir pagadas y anuladas
             </button>
 
             <button
@@ -604,7 +605,7 @@ const filters = reactive({
   ciclo_id:        '',
   fecha_desde:     '',
   fecha_hasta:     '',
-  solo_pendientes: false,
+  ver_todas:       false,
   solo_vencidas:   false,
   con_transferencia_pendiente: false,
 })
@@ -656,7 +657,7 @@ const hayFiltros = computed(() =>
   filters.estudiante_id || filters.status !== '' || filters.concepto ||
   filters.curso_id || filters.ciclo_id ||
   filters.fecha_desde || filters.fecha_hasta ||
-  filters.solo_pendientes || filters.solo_vencidas || filters.con_transferencia_pendiente
+  filters.ver_todas || filters.solo_vencidas || filters.con_transferencia_pendiente
 )
 
 function statusBadgeVariant(status) {
@@ -698,7 +699,8 @@ async function loadCartera(page = 1) {
     if (filters.ciclo_id)        params.ciclo_id         = filters.ciclo_id
     if (filters.fecha_desde)     params.fecha_desde      = filters.fecha_desde
     if (filters.fecha_hasta)     params.fecha_hasta      = filters.fecha_hasta
-    if (filters.solo_pendientes) params.solo_pendientes  = true
+    // Cartera = lo que se debe: sin elegir un estado concreto ni "incluir pagadas y anuladas" solo van las pendientes
+    if (!filters.ver_todas && filters.status === '') params.solo_pendientes = true
     if (filters.solo_vencidas)   params.solo_vencidas    = true
     if (filters.con_transferencia_pendiente) params.con_transferencia_pendiente = true
 
@@ -807,14 +809,8 @@ function limpiarEstudiante() {
 }
 
 // ─── Filtros ──────────────────────────────────────────────────────────────────
-function togglePendientes() {
-  filters.solo_pendientes = !filters.solo_pendientes
-  if (filters.solo_pendientes) filters.solo_vencidas = false
-}
-
 function toggleVencidas() {
   filters.solo_vencidas = !filters.solo_vencidas
-  if (filters.solo_vencidas) filters.solo_pendientes = false
 }
 
 function limpiarFiltros() {
@@ -830,7 +826,7 @@ function limpiarFiltros() {
   ciclosRef.value              = []
   filters.fecha_desde          = ''
   filters.fecha_hasta          = ''
-  filters.solo_pendientes      = false
+  filters.ver_todas            = false
   filters.solo_vencidas        = false
   filters.con_transferencia_pendiente = false
 }
@@ -842,7 +838,7 @@ function goToPage(page) {
 watch(() => filters.status,          () => loadCartera(1))
 watch(() => filters.concepto,        () => loadCartera(1))
 watch(() => filters.ciclo_id,        () => loadCartera(1))
-watch(() => filters.solo_pendientes, () => loadCartera(1))
+watch(() => filters.ver_todas,       () => loadCartera(1))
 watch(() => filters.solo_vencidas,   () => loadCartera(1))
 watch(() => filters.con_transferencia_pendiente, () => loadCartera(1))
 
