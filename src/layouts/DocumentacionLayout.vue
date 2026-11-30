@@ -19,6 +19,7 @@ import FormulariosNav from '@/components/forms/FormulariosNav.vue'
 const navItems = [
   { label: 'Documentos',         to: '/academico/documentacion', exact: true },
   { label: 'Plantillas',         to: '/academico/documentacion/plantillas' },
-  { label: 'Tipos de documento', to: '/academico/documentacion/tipos' }
+  { label: 'Tipos de documento', to: '/academico/documentacion/tipos' },
+  { label: 'Firmantes',          to: '/academico/documentacion/firmantes' }
 ]
 </script>

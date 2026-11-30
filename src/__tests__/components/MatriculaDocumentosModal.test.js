@@ -37,7 +37,7 @@ const respuesta = {
 async function abrir(props = {}) {
   const wrapper = mount(MatriculaDocumentosModal, {
     props: { open: false, data, ...props },
-    global: { stubs: { ModalBase: ModalBaseStub, MatriculaEscaneados: EscaneadosStub, DocHtmlPreview: { props: ['html'], template: '<div class="preview" v-html="html" />' } } },
+    global: { stubs: { ModalBase: ModalBaseStub, MatriculaEscaneados: EscaneadosStub, MatriculaFirmas: true, DocHtmlPreview: { props: ['html'], template: '<div class="preview" v-html="html" />' } } },
   })
   await wrapper.setProps({ open: true })
   await flushPromises()
@@ -58,17 +58,15 @@ describe('MatriculaDocumentosModal', () => {
     expect(wrapper.find('.preview').html()).toContain('Contrato')
   })
 
-  it('tras el wizard ofrece la hoja de matrícula y el paso al recibo de pago', async () => {
+  it('tras el wizard ofrece el paso al recibo de pago', async () => {
     const wrapper = await abrir()
 
-    expect(wrapper.text()).toContain('Hoja de matrícula')
     expect(wrapper.text()).toContain('Continuar al recibo de pago')
   })
 
-  it('en reimpresión desde el listado oculta la hoja y el paso al recibo', async () => {
+  it('en reimpresión desde el listado oculta el paso al recibo', async () => {
     const wrapper = await abrir({ reimpresion: true })
 
-    expect(wrapper.text()).not.toContain('Hoja de matrícula')
     expect(wrapper.text()).not.toContain('Continuar al recibo de pago')
     expect(wrapper.text()).toContain('Descargar PDF')
   })

@@ -43,6 +43,19 @@ const matriculaService = {
     return data
   },
 
+  /**
+   * Historial de cambios de los datos de la matrícula (valor anterior, nuevo, quién y cuándo),
+   * del más reciente al más antiguo. Los cambios de estado tienen su propio historial.
+   * Permiso: aca_matriculas.
+   *
+   * @param {number} id
+   * @param {{ campo?: string, page?: number, per_page?: number }} [params]
+   */
+  async getHistorialCambios(id, params = {}) {
+    const { data } = await api.get(`${BASE}/${id}/historial-cambios`, { params })
+    return data
+  },
+
   async getFilters() {
     const { data } = await api.get(`${BASE}/filters`)
     return data

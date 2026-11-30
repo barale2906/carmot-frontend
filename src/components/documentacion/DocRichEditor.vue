@@ -78,7 +78,7 @@ import TextAlign                     from '@tiptap/extension-text-align'
 import { TableKit }                  from '@tiptap/extension-table'
 import { TextStyle, Color }          from '@tiptap/extension-text-style'
 import { DocVariable, DocBloque }    from './extensions/docMarcadores.js'
-import { prepararContenidoEditor, limpiarContenidoEditor } from '@/utils/documentacion.js'
+import { prepararContenidoEditor, limpiarContenidoEditor, esMarcadorFirma, etiquetaMarcadorFirma } from '@/utils/documentacion.js'
 import SearchableSelect              from '@/components/forms/SearchableSelect.vue'
 import '@/assets/styles/documentacion.css'
 
@@ -90,6 +90,8 @@ const props = defineProps({
   variables:  { type: Array, default: () => [] },
   /** Catálogo de bloques de la plantilla: `[{ clave, label }]`. */
   bloques:    { type: Array, default: () => [] },
+  /** Espacios de firma de la versión: `[{ clave, etiqueta }]`, para rotular `{{ firma.firma_1 }}` y similares. */
+  firmas:     { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -122,6 +124,10 @@ const ACCIONES_TABLA = [
 const labelsVariables = computed(() => new Map(
   props.variables.filter((v) => v.habilitada).map((v) => [v.clave, v.label]),
 ))
+// Variables del catálogo y marcadores de firma/huella/foto, que se resuelven contra los espacios de la versión.
+const labelMarcador = (clave) =>
+  labelsVariables.value.get(clave) ?? (esMarcadorFirma(clave) ? etiquetaMarcadorFirma(clave, props.firmas) : null)
+
 const labelsBloques = computed(() => new Map(props.bloques.map((b) => [b.clave, b.label])))
 
 const editor = useEditor({
@@ -140,7 +146,7 @@ const editor = useEditor({
     TableKit.configure({ table: { resizable: false } }),
     TextStyle,
     Color,
-    DocVariable.configure({ getLabel: (clave) => labelsVariables.value.get(clave) ?? null }),
+    DocVariable.configure({ getLabel: labelMarcador }),
     DocBloque.configure({ getLabel: (clave) => labelsBloques.value.get(clave) ?? null }),
   ],
   editorProps: {
@@ -159,6 +165,13 @@ watch(() => props.modelValue, (valor) => {
 })
 
 watch(() => props.editable, (valor) => editor.value?.setEditable(valor))
+
+// Las etiquetas de los marcadores de firma se pintan al crear cada nodo: si cambian los
+// espacios de la versión se vuelve a cargar el contenido para rotularlos de nuevo.
+watch(() => props.firmas, () => {
+  if (!editor.value) return
+  editor.value.commands.setContent(prepararContenidoEditor(props.modelValue), { emitUpdate: false })
+}, { deep: true })
 
 onBeforeUnmount(() => editor.value?.destroy())
 
@@ -216,6 +229,8 @@ const gruposBotones = computed(() => {
 defineExpose({
   /** Inserta `{{ clave }}` en la posición del cursor. */
   insertarVariable: (clave) => editor.value && cadena().insertarVariable(clave).run(),
+  /** Inserta HTML (p. ej. un condicional `{{ si … }}`) en la posición del cursor. */
+  insertarHtml: (html) => editor.value && cadena().insertContent(html).run(),
   /** Inserta `{{ bloque.clave }}` como bloque propio en la posición del cursor. */
   insertarBloque: (clave) => editor.value && cadena().insertarBloque(clave).run(),
 })

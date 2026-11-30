@@ -4,7 +4,7 @@
     <AyudaSeccion id="mat-que-es" numero="1" titulo="¿Para qué sirve este módulo?">
       <p>
         Aquí se <strong>inscribe a un estudiante en un curso</strong> (en un ciclo y una sede concretos), se acuerda
-        cuánto va a pagar y se imprime su hoja de matrícula. También sirve para consultar, corregir o anular
+        cuánto va a pagar y se generan su hoja de matrícula y sus documentos. También sirve para consultar, corregir o anular
         matrículas existentes.
       </p>
       <p>
@@ -68,9 +68,9 @@
       <AyudaIconos
         :items="[
           { icono: 'eye', nombre: 'Ver detalle', texto: 'Muestra toda la información y sus recibos de pago.' },
-          { icono: 'print', nombre: 'Imprimir hoja de matrícula', texto: 'Abre la hoja lista para imprimir o firmar.' },
-          { icono: 'description', nombre: 'Imprimir documentos de matrícula', texto: 'Genera los documentos vigentes de la matrícula (contrato, pagaré, etc.) para verlos, descargarlos todos en un solo PDF junto con la hoja de matrícula y cargar los escaneados firmados.' },
-          { icono: 'pencil', nombre: 'Editar', texto: 'Corrige fechas, monto, asesor u observaciones.' },
+          { icono: 'print', nombre: 'Hoja de matrícula y documentos', texto: 'Muestra la hoja de matrícula y los documentos vigentes (contrato, pagaré, etc.) para verlos, descargarlos todos en un solo PDF, firmarlos en pantalla (firma y huella) y cargar los escaneados firmados.' },
+          { icono: 'track_changes', nombre: 'Historial de cambios', texto: 'Lista las correcciones hechas a los datos de la matrícula: qué cambió, quién lo cambió, cuándo y por qué.' },
+          { icono: 'pencil', nombre: 'Editar', texto: 'Corrige fechas, monto, asesor u observaciones. Si el estudiante es menor de edad, también los datos de su acudiente. Puede indicar el motivo del cambio.' },
           { icono: 'close', nombre: 'Eliminar', texto: 'Anula la matrícula y la manda a la papelera.', clase: 'text-red-600' }
         ]"
       />
@@ -110,11 +110,13 @@
       <AyudaNota tipo="info">
         Al pulsar <strong>Registrar matrícula</strong>, el sistema genera los <strong>documentos vigentes de la matrícula</strong>
         (contrato, pagaré y demás configurados en Documentación) y los muestra para revisarlos o descargarlos en PDF.
-        Con <strong>Descargar todos</strong> obtiene un solo PDF con la hoja de matrícula y todos los documentos, listo
-        para imprimir y firmar. Una vez firmados, cárguelos escaneados (PDF, JPG o PNG) en la sección
+        La <strong>hoja de matrícula</strong> es el primero de ellos. Si el estudiante es menor de edad, el contrato lo firma su
+        <strong>acudiente</strong>: el asistente pide sus datos en el paso «Matrícula». Con <strong>Descargar todos</strong> obtiene
+        un solo PDF con todos los documentos, listo para imprimir y firmar; también puede capturar la firma y la huella en
+        pantalla desde la sección <strong>Firmas y huellas</strong> (la autorización de tratamiento de datos se firma primero).
+        Una vez firmados, cárguelos escaneados (PDF, JPG o PNG) en la sección
         <strong>Documentos firmados</strong>: allí verá cuáles están cargados y cuáles siguen pendientes.
-        Desde ahí puede abrir la <strong>hoja de matrícula</strong> para imprimirla y, por último, pulsar
-        <strong>Continuar al recibo de pago</strong>.
+        Por último, pulse <strong>Continuar al recibo de pago</strong>.
       </AyudaNota>
       <AyudaNota tipo="atencion" titulo="Matrícula duplicada">
         Si el estudiante ya tiene una matrícula activa en ese mismo curso (en cualquier ciclo), el sistema le avisa y no permite registrar otra. Solo podrá matricularse de nuevo cuando la anterior esté finalizada, cancelada o anulada.

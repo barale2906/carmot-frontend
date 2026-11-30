@@ -54,6 +54,16 @@
           <DocHtmlPreview :html="documentoActivo.contenido ?? ''" />
         </template>
 
+        <!-- Firma y huella electrónicas de cada documento (tableta y lector de huellas) -->
+        <MatriculaFirmas
+          v-if="data?.matriculaId && documentos.length && can('aca_documentos')"
+          :matricula-id="data.matriculaId"
+          :documentos="documentos"
+          :puede-capturar="can('aca_firmaCapturar')"
+          :puede-revocar="can('aca_firmaRevocar')"
+          @actualizado="refrescarDocumento"
+        />
+
         <MatriculaEscaneados
           v-if="data?.matriculaId"
           :matricula-id="data.matriculaId"
@@ -71,15 +81,6 @@
         @click="emit('close')"
       >
         Cerrar
-      </button>
-      <button
-        v-if="!reimpresion"
-        type="button"
-        :disabled="cargando"
-        class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-        @click="emit('hoja')"
-      >
-        <NavIcon name="formularios" class="size-4" /> Hoja de matrícula
       </button>
       <button
         v-if="data?.matriculaId"
@@ -119,13 +120,14 @@
 <script setup>
 /**
  * Paso posterior al wizard de matrícula (y reimpresión desde el listado):
- * genera los documentos vigentes que la conforman (contrato, pagaré, etc.) y los
+ * genera los documentos vigentes que la conforman (hoja de matrícula, contrato, pagaré, etc.) y los
  * muestra antes de pasar al recibo de pago. El backend elige la versión vigente a la fecha de la matrícula y deja
  * cada generación en la bitácora; los documentos no se almacenan, así que
  * pueden reimprimirse después desde Documentación con el mismo resultado.
  *
- * Incluye la descarga de todo en un solo PDF (con la hoja de matrícula) y la
- * carga de los documentos firmados escaneados (ver MatriculaEscaneados).
+ * Incluye la descarga de todo en un solo PDF y la carga de los documentos firmados
+ * escaneados (ver MatriculaEscaneados). La hoja de matrícula es un documento más: el
+ * backend la arma con su plantilla, igual en pantalla y en PDF.
  */
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -139,20 +141,19 @@ import ModalBase      from '@/components/ModalBase.vue'
 import NavIcon        from '@/components/icons/NavIcon.vue'
 import DocHtmlPreview from '@/components/documentacion/DocHtmlPreview.vue'
 import MatriculaEscaneados from './MatriculaEscaneados.vue'
+import MatriculaFirmas    from './MatriculaFirmas.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  /** Snapshot de la matrícula (ver `buildPrintData` / `buildPrintDataFromRecord`): usa matriculaId, estudianteId y codigo. */
+  /** Matrícula guardada (ver `datosMatriculaGuardada`): usa matriculaId, estudianteId y codigo. */
   data: { type: Object, default: null },
   /**
    * Abierto desde el listado para reimprimir los documentos de una matrícula ya
-   * existente: oculta la hoja de matrícula y el paso al recibo de pago, que solo
-   * aplican al terminar el wizard.
+   * existente: oculta el paso al recibo de pago, que solo aplica al terminar el wizard.
    */
   reimpresion: { type: Boolean, default: false }
 })
-// `hoja` pide abrir la hoja de matrícula imprimible.
-const emit = defineEmits(['close', 'hoja'])
+const emit = defineEmits(['close'])
 
 const router = useRouter()
 const { can, loadPermisos } = usePermisos()
@@ -167,8 +168,8 @@ const error        = ref('')
 
 const documentoActivo = computed(() => documentos.value[activo.value] ?? null)
 
-// Los documentos se generan una sola vez por matrícula: volver desde la hoja de
-// matrícula reabre el modal sin duplicar las entradas de la bitácora.
+// Los documentos se generan una sola vez por matrícula: reabrir el modal no duplica
+// las entradas de la bitácora.
 let generadosPara = null
 
 watch(() => props.open, (abierto) => {
@@ -197,6 +198,22 @@ async function generar(matriculaId) {
   } finally {
     cargando.value = false
   }
+}
+
+/**
+ * Vuelve a armar un documento tras capturar o revocar una firma: las firmas se dibujan al imprimir,
+ * así que la vista previa debe pedirse de nuevo para mostrarlas (si el usuario tiene `aca_firmaRender`).
+ */
+async function refrescarDocumento(tipoDocumentoId) {
+  const indice = documentos.value.findIndex(d => d.tipo_documento_id === tipoDocumentoId)
+  if (indice === -1) return
+  try {
+    const res = await docDocumentoService.render({
+      tipo_documento_id: tipoDocumentoId,
+      entidad_id:        props.data.matriculaId
+    })
+    documentos.value[indice] = { ...documentos.value[indice], contenido: res.data?.contenido ?? documentos.value[indice].contenido }
+  } catch { /* la vista previa queda como estaba; se vuelve a armar al reabrir */ }
 }
 
 async function descargarPdf() {

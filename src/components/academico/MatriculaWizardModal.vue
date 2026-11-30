@@ -588,6 +588,10 @@
                     <FormSelect v-model="datosPersonales.rh"              label="RH"              placeholder="—" :options="catalogOpts.rhs"              :error="fieldErrors.rh?.[0]" />
                   </div>
                 </div>
+                <p v-if="esMenor" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">
+                  El estudiante tiene {{ edadEstudiante }} años el día de la matrícula: es menor de edad. En el paso
+                  «Matrícula» se piden los datos de su acudiente, que firma los contratos.
+                </p>
               </WizardFieldset>
 
               <WizardFieldset legend="Contacto y ubicación">
@@ -777,11 +781,34 @@
                 </WizardCheckbox>
               </WizardFieldset>
 
-              <WizardFieldset legend="Contacto de emergencia">
+              <!-- Menor de edad el día de la matrícula: el acudiente es el contacto y firma los contratos -->
+              <WizardFieldset :legend="esMenor ? 'Acudiente (contacto de emergencia)' : 'Contacto de emergencia'">
+                <p v-if="esMenor" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">
+                  El estudiante es menor de edad ({{ edadEstudiante }} años el día de la matrícula). Su acudiente firma
+                  los contratos: con uno es suficiente.
+                  <span v-if="faltantesDelAcudiente.length" class="block font-medium">
+                    Falta: {{ faltantesDelAcudiente.join(', ') }}.
+                  </span>
+                </p>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <FormInput v-model="detalles.nombre_contacto"   label="Nombre del contacto"   :error="fieldErrors.nombre_contacto?.[0]"   span="full" />
-                  <FormInput v-model="detalles.telefono_contacto" label="Teléfono del contacto" :error="fieldErrors.telefono_contacto?.[0]" type="tel" />
-                  <FormInput v-model="detalles.correo_contacto"   label="Correo del contacto"   :error="fieldErrors.correo_contacto?.[0]"   type="email" />
+                  <FormInput v-model="detalles.nombre_contacto"   :label="esMenor ? 'Nombre del acudiente' : 'Nombre del contacto'"     :required="esMenor" :error="fieldErrors.nombre_contacto?.[0]"   span="full" />
+                  <FormInput v-model="detalles.telefono_contacto" :label="esMenor ? 'Teléfono del acudiente' : 'Teléfono del contacto'" :required="esMenor" :error="fieldErrors.telefono_contacto?.[0]" type="tel" />
+                  <FormInput v-model="detalles.correo_contacto"   :label="esMenor ? 'Correo del acudiente' : 'Correo del contacto'"     :error="fieldErrors.correo_contacto?.[0]"   type="email" />
+                  <template v-if="esMenor">
+                    <FormSelect
+                      v-model="acudiente.acudiente_tipo_identificacion"
+                      label="Tipo de documento del acudiente"
+                      placeholder="Seleccionar..."
+                      required
+                      :options="catalogOpts.tiposIdentificacion"
+                      :error="fieldErrors.acudiente_tipo_identificacion?.[0]"
+                    />
+                    <FormInput v-model="acudiente.acudiente_documento" label="Documento del acudiente" required maxlength="30" :error="fieldErrors.acudiente_documento?.[0]" />
+                    <FormInput v-model="acudiente.acudiente_departamento_expedicion" label="Departamento de expedición" :error="fieldErrors.acudiente_departamento_expedicion?.[0]" />
+                    <FormInput v-model="acudiente.acudiente_ciudad_expedicion"       label="Ciudad de expedición"       :error="fieldErrors.acudiente_ciudad_expedicion?.[0]" />
+                    <FormInput v-model="acudiente.acudiente_parentesco" label="Parentesco" placeholder="Madre, padre, tutor..." required :error="fieldErrors.acudiente_parentesco?.[0]" />
+                    <FormInput v-model="acudiente.acudiente_direccion"  label="Dirección del acudiente" :error="fieldErrors.acudiente_direccion?.[0]" />
+                  </template>
                 </div>
               </WizardFieldset>
 
@@ -902,7 +929,9 @@
                   <InfoItem label="Fecha matrícula"  :value="formatDate(detalles.fecha_matricula)" />
                   <InfoItem label="Inicio de clases" :value="formatDate(detalles.fecha_inicio)" />
                   <InfoItem                                  label="Estado inicial"      :value="detalles.status === '1' ? 'Activo' : 'Inactivo'" />
-                  <InfoItem v-if="detalles.nombre_contacto" label="Contacto emergencia" :value="`${detalles.nombre_contacto} · ${detalles.telefono_contacto}`" />
+                  <InfoItem v-if="detalles.nombre_contacto" :label="esMenor ? 'Acudiente' : 'Contacto emergencia'" :value="`${detalles.nombre_contacto} · ${detalles.telefono_contacto}`" />
+                  <InfoItem v-if="esMenor && acudiente.acudiente_documento" label="Documento del acudiente" :value="`${acudiente.acudiente_tipo_identificacion} ${acudiente.acudiente_documento}`" />
+                  <InfoItem v-if="esMenor && acudiente.acudiente_parentesco" label="Parentesco" :value="acudiente.acudiente_parentesco" />
                   <InfoItem v-if="detalles.observaciones"   label="Observaciones"       :value="detalles.observaciones" block />
                 </dl>
               </SummaryCard>
@@ -967,7 +996,7 @@ import FormTextarea   from '@/components/forms/FormTextarea.vue'
 import FormFileUpload from '@/components/forms/FormFileUpload.vue'
 import DescuentosMatriculaPanel from '@/components/academico/DescuentosMatriculaPanel.vue'
 
-import { useMatriculaWizard, WIZARD_STEPS, formatDate, formatCOP } from '@/composables/useMatriculaWizard.js'
+import { useMatriculaWizard, datosMatriculaGuardada, WIZARD_STEPS, formatDate, formatCOP } from '@/composables/useMatriculaWizard.js'
 import { useNotification } from '@/composables/useNotification.js'
 
 // ─── Props & emits ─────────────────────────────────────────────────────────────
@@ -1016,11 +1045,12 @@ const {
 
   // Paso 5 — Detalles
   detalles, comercialesOpciones, comercialesMap, fechaInicioError,
+  acudiente, esMenor, edadEstudiante, faltantesDelAcudiente,
 
   // Paso 6 — Confirmación
   tieneAlgunDatoPersonal,
 
-  submit, init, loadCatalogs, buildPrintData
+  submit, init, loadCatalogs
 } = useMatriculaWizard({
   cursos:      computed(() => props.cursos),
   sedes:       computed(() => props.sedes),
@@ -1040,7 +1070,7 @@ function handleClose() {
 async function handleSubmit() {
   await submit((matricula, estudianteId) => {
     notifySuccess('Matrícula registrada correctamente.')
-    emit('saved', buildPrintData(matricula, estudianteId))
+    emit('saved', datosMatriculaGuardada(matricula, estudianteId))
     emit('close')
   })
 }

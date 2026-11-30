@@ -19,6 +19,12 @@ import {
   fechaHoraLocal,
   checklistEscaneados,
   DESCRIPCION_HOJA_MATRICULA,
+  esMarcadorFirma,
+  etiquetaMarcadorFirma,
+  firmasNoResueltas,
+  analizarCondicionales,
+  condicionalesNoHabilitados,
+  construirCondicional,
 } from '@/utils/documentacion.js'
 import { descargarBlob, imprimirPdf, mensajeErrorBlob } from '@/utils/descargas.js'
 
@@ -64,12 +70,13 @@ describe('extraerMarcadores', () => {
     expect(extraerMarcadores(html)).toEqual({
       variables: ['estudiante.name', 'documento.fecha_larga'],
       bloques: ['estado_cartera'],
+      firmas: [],
     })
   })
 
   it('contenido vacío o nulo', () => {
-    expect(extraerMarcadores('')).toEqual({ variables: [], bloques: [] })
-    expect(extraerMarcadores(null)).toEqual({ variables: [], bloques: [] })
+    expect(extraerMarcadores('')).toEqual({ variables: [], bloques: [], firmas: [] })
+    expect(extraerMarcadores(null)).toEqual({ variables: [], bloques: [], firmas: [] })
   })
 })
 
@@ -281,5 +288,128 @@ describe('checklistEscaneados', () => {
     expect(filas.slice(3).map(f => [f.nombre, f.otro])).toEqual([['Autorización de datos', true], ['Carta antigua', true]])
     expect(filas[3]).toMatchObject({ tipo_documento_id: null, descripcion: 'Autorización de datos' })
     expect(filas[4]).toMatchObject({ tipo_documento_id: 9, descripcion: null })
+  })
+})
+
+// ─── Marcadores de firma, huella y foto ───────────────────────────────────────
+
+describe('marcadores de firma', () => {
+  const espacios = [
+    { clave: 'firma_1', etiqueta: 'Contratante' },
+    { clave: 'firma_2', etiqueta: 'Representante legal' },
+  ]
+
+  it('esMarcadorFirma reconoce firma., huella. y foto.', () => {
+    expect(esMarcadorFirma('firma.firma_1')).toBe(true)
+    expect(esMarcadorFirma('huella.firma_1')).toBe(true)
+    expect(esMarcadorFirma('foto.estudiante')).toBe(true)
+    expect(esMarcadorFirma('estudiante.name')).toBe(false)
+  })
+
+  it('extraerMarcadores los separa de las variables', () => {
+    const html = '<p>{{ estudiante.name }} {{ firma.firma_1 }} {{ huella.firma_1 }} {{ firma.firma_2.cargo }} {{ foto.estudiante }}</p>'
+
+    expect(extraerMarcadores(html)).toEqual({
+      variables: ['estudiante.name'],
+      bloques: [],
+      firmas: ['firma.firma_1', 'huella.firma_1', 'firma.firma_2.cargo', 'foto.estudiante'],
+    })
+  })
+
+  it('no cuentan como variables no habilitadas', () => {
+    expect(variablesNoHabilitadas('<p>{{ firma.firma_1 }} {{ foto.estudiante }}</p>', [])).toEqual([])
+  })
+
+  it('etiquetaMarcadorFirma rotula con la etiqueta del espacio', () => {
+    expect(etiquetaMarcadorFirma('firma.firma_1', espacios)).toBe('Firma: Contratante')
+    expect(etiquetaMarcadorFirma('huella.firma_2', espacios)).toBe('Huella: Representante legal')
+    expect(etiquetaMarcadorFirma('firma.firma_2.cargo', espacios)).toBe('Cargo: Representante legal')
+    expect(etiquetaMarcadorFirma('firma.firma_1.tipo_identificacion', espacios)).toBe('Tipo de documento: Contratante')
+    expect(etiquetaMarcadorFirma('foto.estudiante', [])).toBe('Foto del estudiante')
+  })
+
+  it('etiquetaMarcadorFirma devuelve null si el espacio o el dato no existen', () => {
+    expect(etiquetaMarcadorFirma('firma.firma_9', espacios)).toBeNull()
+    expect(etiquetaMarcadorFirma('firma.firma_1.edad', espacios)).toBeNull()
+    expect(etiquetaMarcadorFirma('huella.firma_1.nombre', espacios)).toBeNull()
+    expect(etiquetaMarcadorFirma('foto.acudiente', espacios)).toBeNull()
+  })
+
+  it('firmasNoResueltas lista los marcadores sin espacio', () => {
+    expect(firmasNoResueltas('<p>{{ firma.firma_1 }} {{ firma.firma_7 }} {{ foto.estudiante }}</p>', espacios))
+      .toEqual(['firma.firma_7'])
+  })
+
+  it('el editor conserva los marcadores de firma como nodos y los devuelve como texto', () => {
+    const html = '<p>{{ firma.firma_1 }}</p>'
+
+    expect(prepararContenidoEditor(html)).toBe('<p><span data-variable="firma.firma_1"></span></p>')
+    expect(limpiarContenidoEditor(prepararContenidoEditor(html))).toBe(html)
+  })
+})
+
+// ─── Condicionales {{ si … }} ─────────────────────────────────────────────────
+
+describe('condicionales', () => {
+  it('analizarCondicionales reúne las variables evaluadas, con o sin «no»', () => {
+    const html = '<p>{{ si es_menor }}</p><p>A</p><p>{{ /si }}</p><p>{{si no contratante.parentesco}}</p><p>B</p><p>{{ /si }}</p>'
+
+    expect(analizarCondicionales(html)).toEqual({ variables: ['es_menor', 'contratante.parentesco'], balanceado: true })
+  })
+
+  it('detecta condicionales sin cerrar o cierres sobrantes', () => {
+    expect(analizarCondicionales('{{ si es_menor }}texto').balanceado).toBe(false)
+    expect(analizarCondicionales('texto{{ /si }}').balanceado).toBe(false)
+    expect(analizarCondicionales('{{ /si }}{{ si es_menor }}').balanceado).toBe(false)
+  })
+
+  it('admite condicionales anidados', () => {
+    const html = '{{ si es_menor }}{{ si no acudiente_direccion }}x{{ /si }}{{ /si }}'
+
+    expect(analizarCondicionales(html)).toEqual({ variables: ['es_menor', 'acudiente_direccion'], balanceado: true })
+  })
+
+  it('una variable que empieza por «no» no se confunde con la negación', () => {
+    expect(analizarCondicionales('{{ si nombre_contacto }}x{{ /si }}').variables).toEqual(['nombre_contacto'])
+  })
+
+  it('sin condicionales o con contenido vacío', () => {
+    expect(analizarCondicionales('<p>{{ estudiante.name }}</p>')).toEqual({ variables: [], balanceado: true })
+    expect(analizarCondicionales(null)).toEqual({ variables: [], balanceado: true })
+  })
+
+  it('los condicionales no cuentan como variables ni como firmas', () => {
+    expect(extraerMarcadores('{{ si es_menor }}{{ /si }}')).toEqual({ variables: [], bloques: [], firmas: [] })
+  })
+
+  it('condicionalesNoHabilitados compara contra las variables del tipo', () => {
+    const html = '{{ si es_menor }}x{{ /si }}{{ si monto_letras }}y{{ /si }}'
+
+    expect(condicionalesNoHabilitados(html, ['es_menor'])).toEqual(['monto_letras'])
+  })
+
+  it('construirCondicional arma los tres párrafos listos para el editor', () => {
+    expect(construirCondicional('es_menor')).toBe('<p>{{ si es_menor }}</p><p></p><p>{{ /si }}</p>')
+    expect(construirCondicional('es_menor', true)).toBe('<p>{{ si no es_menor }}</p><p></p><p>{{ /si }}</p>')
+    expect(analizarCondicionales(construirCondicional('es_menor', true)).balanceado).toBe(true)
+  })
+
+  it('el editor deja los condicionales como texto plano', () => {
+    const html = construirCondicional('es_menor')
+
+    expect(prepararContenidoEditor(html)).toBe(html)
+  })
+})
+
+describe('checklistEscaneados con la hoja como documento generado', () => {
+  it('no repite la hoja de matrícula: su escaneado va en la fila propia', () => {
+    const generados = [
+      { tipo_documento_id: 9, codigo: 'HOJA_MATRICULA', tipo_documento: 'Hoja de matrícula' },
+      { tipo_documento_id: 1, codigo: 'CONTRATO', tipo_documento: 'Contrato' },
+    ]
+
+    const filas = checklistEscaneados(generados, [])
+
+    expect(filas.map((f) => f.nombre)).toEqual([DESCRIPCION_HOJA_MATRICULA, 'Contrato'])
   })
 })

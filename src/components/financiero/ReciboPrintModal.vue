@@ -329,8 +329,7 @@ function statusCarteraText(status) {
 /**
  * Agrega la clase `printing-recibo` al elemento <html> justo antes de imprimir.
  * Esto eleva la especificidad de nuestras reglas @media print por encima de las
- * reglas globales de MatriculaPrintModal (body > *:not(#matricula-print-overlay)
- * tiene especificidad 0,1,0,1; las nuestras con html.printing-recibo alcanzan
+ * reglas globales de impresión (las nuestras con html.printing-recibo alcanzan
  * 0,1,1,2 y las ganan aunque ambas usen !important).
  */
 function handlePrint() {
@@ -345,8 +344,8 @@ function handlePrint() {
 <style>
 /*
  * Todas las reglas llevan el prefijo html.printing-recibo para que su
- * especificidad supere a la regla global de MatriculaPrintModal:
- *   body > *:not(#matricula-print-overlay) → especificidad 0,1,0,1
+ * especificidad supere a las reglas globales de impresión:
+ *   body > *:not(#recibo-print-overlay) → especificidad 0,1,0,1
  * Con html.printing-recibo body > #recibo-print-overlay → 0,1,1,2 → gana.
  */
 @media print {

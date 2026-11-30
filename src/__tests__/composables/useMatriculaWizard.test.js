@@ -4,7 +4,7 @@ vi.mock('@/services/api.js', () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }))
 
-import { toFormData, documentoDesdeBusqueda, normalizarErroresEstudiante } from '@/composables/useMatriculaWizard.js'
+import { toFormData, documentoDesdeBusqueda, normalizarErroresEstudiante, datosMatriculaGuardada } from '@/composables/useMatriculaWizard.js'
 
 // ─── toFormData (envío multipart cuando la matrícula lleva foto) ──────────────
 
@@ -70,5 +70,27 @@ describe('documentoDesdeBusqueda', () => {
     expect(documentoDesdeBusqueda('Héctor Cuervo')).toBe('')
     expect(documentoDesdeBusqueda('CC 123')).toBe('')
     expect(documentoDesdeBusqueda('')).toBe('')
+  })
+})
+
+// ─── datosMatriculaGuardada (paso posterior al wizard: documentos y recibo) ───
+
+describe('datosMatriculaGuardada', () => {
+  it('toma el id, el estudiante y la fecha de la matrícula guardada', () => {
+    expect(datosMatriculaGuardada({ id: 45, estudiante_id: 12, fecha_matricula: '2026-06-15' }))
+      .toEqual({ matriculaId: 45, estudianteId: 12, codigo: 'MAT-2026-045' })
+  })
+
+  it('acepta la respuesta de la API con el registro en `data`', () => {
+    expect(datosMatriculaGuardada({ data: { id: 7, estudiante_id: 3, fecha_matricula: '2025-01-02' } }).codigo)
+      .toBe('MAT-2025-007')
+  })
+
+  it('usa el estudiante de respaldo cuando la respuesta no lo trae (estudiante nuevo)', () => {
+    expect(datosMatriculaGuardada({ id: 45 }, 99).estudianteId).toBe(99)
+  })
+
+  it('sin id no hay código', () => {
+    expect(datosMatriculaGuardada(null)).toEqual({ matriculaId: null, estudianteId: null, codigo: '' })
   })
 })

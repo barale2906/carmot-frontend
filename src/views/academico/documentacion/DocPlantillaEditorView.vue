@@ -71,6 +71,27 @@
         <p v-if="bloquesInvalidos.length" class="mt-1">Tablas no disponibles: {{ bloquesInvalidos.join(', ') }}</p>
         <p class="mt-1 text-xs">Quítalos o habilita las variables en el tipo de documento.</p>
       </div>
+      <div
+        v-if="condicionalesInvalidos.length || condicionalesDesbalanceados"
+        class="rounded-[14px] border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+      >
+        <p class="font-medium">Hay condicionales mal formados:</p>
+        <p v-if="condicionalesDesbalanceados" class="mt-1">
+          Cada <code v-pre class="rounded bg-red-100 px-1">{{ si … }}</code> necesita su
+          <code v-pre class="rounded bg-red-100 px-1">{{ /si }}</code>.
+        </p>
+        <p v-if="condicionalesInvalidos.length" class="mt-1">
+          Datos no habilitados en los condicionales: {{ condicionalesInvalidos.join(', ') }}
+        </p>
+      </div>
+      <div
+        v-if="firmasInvalidas.length"
+        class="rounded-[14px] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+      >
+        <p class="font-medium">Marcadores de firma sin espacio que los resuelva (marcados en rojo):</p>
+        <p class="mt-1">{{ firmasInvalidas.join(', ') }}</p>
+        <p class="mt-1 text-xs">Agrega el espacio en la pestaña «Firmas» o quita el marcador; no se podrá aprobar la versión así.</p>
+      </div>
       <div v-if="error" class="rounded-[14px] border border-red-200 bg-red-50 p-4">
         <p class="text-sm text-red-700">{{ error }}</p>
       </div>
@@ -83,15 +104,19 @@
           :editable="puedeEditar"
           :variables="variables"
           :bloques="bloques"
+          :firmas="firmas"
         />
         <DocMarcadorPanel
           :variables="variables"
           :bloques="bloques"
+          :firmas="firmas"
           :editable="puedeEditar"
           class="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"
           @insertar-variable="editorRef?.insertarVariable($event)"
           @insertar-bloque="editorRef?.insertarBloque($event)"
+          @insertar-condicional="insertarCondicional"
           @configurar-bloque="abrirConfigBloque"
+          @configurar-firmas="abrirEspaciosFirma"
         />
       </div>
     </template>
@@ -104,6 +129,16 @@
       :error="errorBloque"
       @guardar="handleGuardarBloque"
       @restablecer="handleGuardarBloque(null)"
+    />
+
+    <DocFirmasEspaciosModal
+      v-model="showEspaciosFirma"
+      :firmas="firmas"
+      :firmantes="firmantes"
+      :editable="puedeEditar"
+      :guardando="guardandoFirmas"
+      :error="errorFirmas"
+      @guardar="handleGuardarFirmas"
     />
 
     <DocPrevisualizarModal
@@ -122,7 +157,7 @@ import { usePlantillaEditor } from '@/composables/usePlantillaEditor.js'
 import { usePermisos }        from '@/composables/usePermisos.js'
 import { useNotification }    from '@/composables/useNotification'
 import { useVolver }          from '@/composables/useVolver.js'
-import { plantillaStatusText, plantillaStatusClass } from '@/utils/documentacion.js'
+import { plantillaStatusText, plantillaStatusClass, construirCondicional } from '@/utils/documentacion.js'
 import NavIcon               from '@/components/icons/NavIcon.vue'
 import BotonVolver           from '@/components/forms/BotonVolver.vue'
 import FormInput             from '@/components/forms/FormInput.vue'
@@ -130,16 +165,18 @@ import DocRichEditor         from '@/components/documentacion/DocRichEditor.vue'
 import DocMarcadorPanel      from '@/components/documentacion/DocMarcadorPanel.vue'
 import DocBloqueConfigModal  from '@/components/documentacion/DocBloqueConfigModal.vue'
 import DocPrevisualizarModal from '@/components/documentacion/DocPrevisualizarModal.vue'
+import DocFirmasEspaciosModal from '@/components/documentacion/DocFirmasEspaciosModal.vue'
 
 const route = useRoute()
 const { success: notifySuccess } = useNotification()
 const { can, loadPermisos } = usePermisos()
 
 const {
-  plantilla, tipoDocumento, variables, bloques, nombre, contenido,
+  plantilla, tipoDocumento, variables, bloques, firmas, firmantes, nombre, contenido,
   cargando, guardando, error, erroresForm, editable, hayCambios,
-  variablesInvalidas, bloquesInvalidos,
-  cargar, guardar, guardarBloque, previsualizar,
+  variablesInvalidas, bloquesInvalidos, condicionalesInvalidos, condicionalesDesbalanceados, firmasInvalidas,
+  guardandoFirmas, errorFirmas,
+  cargar, cargarFirmantes, guardar, guardarBloque, guardarFirmas, previsualizar,
 } = usePlantillaEditor()
 
 const editorRef = ref(null)
@@ -148,6 +185,24 @@ const puedeEditar        = computed(() => editable.value && can('aca_docPlantill
 
 async function handleGuardar() {
   if (await guardar()) notifySuccess('Versión guardada.')
+}
+
+// ─── Condicionales y firmas ───────────────────────────────────────────────────
+function insertarCondicional({ clave, negado }) {
+  editorRef.value?.insertarHtml(construirCondicional(clave, negado))
+}
+
+const showEspaciosFirma = ref(false)
+
+async function abrirEspaciosFirma() {
+  if (puedeEditar.value) await cargarFirmantes()
+  showEspaciosFirma.value = true
+}
+
+async function handleGuardarFirmas(espacios) {
+  if (!await guardarFirmas(espacios)) return
+  notifySuccess('Espacios de firma actualizados.')
+  showEspaciosFirma.value = false
 }
 
 // ─── Previsualización ─────────────────────────────────────────────────────────

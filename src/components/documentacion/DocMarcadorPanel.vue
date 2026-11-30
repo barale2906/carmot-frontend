@@ -37,7 +37,22 @@
       <p v-if="!gruposFiltrados.length" class="text-xs text-slate-400">
         {{ filtro ? 'Sin coincidencias.' : 'El tipo de documento no tiene variables habilitadas.' }}
       </p>
+
+      <DocCondicionalPanel
+        :variables="variables"
+        :editable="editable"
+        @insertar="emit('insertar-condicional', $event)"
+      />
     </template>
+
+    <!-- Firmas: quién firma el documento y sus marcadores -->
+    <DocFirmasPanel
+      v-else-if="tabActiva === 'firmas'"
+      :firmas="firmas"
+      :editable="editable"
+      @insertar-variable="emit('insertar-variable', $event)"
+      @configurar="emit('configurar-firmas')"
+    />
 
     <!-- Bloques de consulta (tablas) -->
     <template v-else>
@@ -88,14 +103,20 @@ import { ref, computed } from 'vue'
 import { agruparVariablesHabilitadas } from '@/utils/documentacion.js'
 import FormInputSearch from '@/components/forms/FormInputSearch.vue'
 import NavIcon         from '@/components/icons/NavIcon.vue'
+import DocCondicionalPanel from './DocCondicionalPanel.vue'
+import DocFirmasPanel      from './DocFirmasPanel.vue'
 
 const props = defineProps({
   variables: { type: Array, default: () => [] },
   bloques:   { type: Array, default: () => [] },
+  /** Espacios de firma de la versión. */
+  firmas:    { type: Array, default: () => [] },
   editable:  { type: Boolean, default: true },
 })
 
-const emit = defineEmits(['insertar-variable', 'insertar-bloque', 'configurar-bloque'])
+const emit = defineEmits([
+  'insertar-variable', 'insertar-bloque', 'configurar-bloque', 'insertar-condicional', 'configurar-firmas',
+])
 
 const tabActiva = ref('variables')
 const filtro    = ref('')
@@ -105,6 +126,7 @@ const agrupadas = computed(() => agruparVariablesHabilitadas(props.variables))
 const tabs = computed(() => [
   { id: 'variables', label: 'Variables', total: agrupadas.value.entidad.length + agrupadas.value.global.length },
   { id: 'bloques',   label: 'Tablas',    total: props.bloques.length },
+  { id: 'firmas',    label: 'Firmas',    total: props.firmas.length },
 ])
 
 const normalizar = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()

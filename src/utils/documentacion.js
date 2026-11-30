@@ -17,8 +17,28 @@ export const DOCUMENTO_ORIGEN = Object.freeze({
 
 export const PREFIJO_BLOQUE = 'bloque.'
 
+/**
+ * Marcadores de firma: `{{ firma.firma_1 }}`, `{{ huella.firma_1 }}`, `{{ firma.firma_1.nombre }}` y
+ * `{{ foto.estudiante }}`. No son variables del tipo: el backend los valida contra los espacios de
+ * firma de la versión al aprobarla.
+ */
+export const PREFIJOS_FIRMA = Object.freeze(['firma.', 'huella.', 'foto.'])
+
+/** Datos de quien firma que se pueden imprimir con `{{ firma.<espacio>.<dato> }}`. */
+export const DATOS_FIRMANTE = Object.freeze([
+  { clave: 'nombre',              label: 'Nombre' },
+  { clave: 'documento',           label: 'Número de documento' },
+  { clave: 'tipo_identificacion', label: 'Tipo de documento' },
+  { clave: 'cargo',               label: 'Cargo' },
+])
+
+export const MARCADOR_FOTO_ESTUDIANTE = 'foto.estudiante'
+
 /** Clase de la entidad Matrícula en el backend (`entidad_type` de la bitácora). */
 export const ENTIDAD_MATRICULA = 'App\\Models\\Academico\\Matricula'
+
+/** Código del tipo de documento de la hoja de matrícula (se siembra con DocDocumentosBaseSeeder). */
+export const CODIGO_HOJA_MATRICULA = 'HOJA_MATRICULA'
 
 /** Descripción con que se sube el escaneado de la hoja de matrícula (DocDocumento::DESCRIPCION_HOJA_MATRICULA). */
 export const DESCRIPCION_HOJA_MATRICULA = 'Hoja de matrícula'
@@ -83,21 +103,94 @@ export function entidadClaseCorta(entidadType) {
   return entidadType.split('\\').pop()
 }
 
+/** El marcador es de firma, huella o foto (no una variable del catálogo). */
+export function esMarcadorFirma(clave) {
+  return PREFIJOS_FIRMA.some((prefijo) => clave.startsWith(prefijo))
+}
+
 /**
- * Claves únicas usadas en el contenido, separadas en variables y bloques
- * (los bloques se devuelven sin el prefijo `bloque.`).
+ * Claves únicas usadas en el contenido, separadas en variables, bloques y marcadores de firma
+ * (los bloques se devuelven sin el prefijo `bloque.`; las firmas con su clave completa).
  *
  * @param {string} html
- * @returns {{ variables: string[], bloques: string[] }}
+ * @returns {{ variables: string[], bloques: string[], firmas: string[] }}
  */
 export function extraerMarcadores(html = '') {
   const variables = new Set()
   const bloques = new Set()
+  const firmas = new Set()
   for (const [, clave] of (html ?? '').matchAll(PATRON_MARCADOR)) {
     if (clave.startsWith(PREFIJO_BLOQUE)) bloques.add(clave.slice(PREFIJO_BLOQUE.length))
+    else if (esMarcadorFirma(clave)) firmas.add(clave)
     else variables.add(clave)
   }
-  return { variables: [...variables], bloques: [...bloques] }
+  return { variables: [...variables], bloques: [...bloques], firmas: [...firmas] }
+}
+
+/**
+ * Etiqueta legible de un marcador de firma según los espacios de la versión, o `null` si el
+ * marcador no se puede resolver (espacio inexistente o dato desconocido).
+ *
+ * @param {string} clave - `firma.firma_1`, `huella.firma_1`, `firma.firma_1.cargo` o `foto.estudiante`
+ * @param {Array<{ clave: string, etiqueta: string }>} espacios
+ */
+export function etiquetaMarcadorFirma(clave, espacios = []) {
+  if (clave === MARCADOR_FOTO_ESTUDIANTE) return 'Foto del estudiante'
+
+  const [prefijo, espacioClave, dato, ...resto] = clave.split('.')
+  const espacio = espacios.find((e) => e.clave === espacioClave)
+  if (!espacio || resto.length || !['firma', 'huella'].includes(prefijo)) return null
+
+  if (!dato) return `${prefijo === 'firma' ? 'Firma' : 'Huella'}: ${espacio.etiqueta}`
+  const datoFirmante = prefijo === 'firma' ? DATOS_FIRMANTE.find((d) => d.clave === dato) : null
+  return datoFirmante ? `${datoFirmante.label}: ${espacio.etiqueta}` : null
+}
+
+/** Marcadores de firma usados en el contenido que no corresponden a un espacio de la versión. */
+export function firmasNoResueltas(html, espacios = []) {
+  return extraerMarcadores(html).firmas.filter((clave) => etiquetaMarcadorFirma(clave, espacios) === null)
+}
+
+// `{{ si clave }}`, `{{ si no clave }}` y `{{ /si }}`.
+const PATRON_CONDICIONAL = /\{\{\s*(?:(si)(?:\s+(no))?\s+([A-Za-z0-9_.]+)|(\/si))\s*\}\}/g
+
+/**
+ * Condicionales `{{ si … }}` del contenido: variables que evalúan y si abren y cierran en orden.
+ * El backend rechaza (422) los marcadores mal escritos, los sin cerrar y las variables no habilitadas.
+ *
+ * @param {string} html
+ * @returns {{ variables: string[], balanceado: boolean }}
+ */
+export function analizarCondicionales(html = '') {
+  const variables = new Set()
+  let abiertos = 0
+  let balanceado = true
+  for (const [, si, , clave, cierre] of (html ?? '').matchAll(PATRON_CONDICIONAL)) {
+    if (si) {
+      variables.add(clave)
+      abiertos += 1
+    } else if (cierre && --abiertos < 0) {
+      balanceado = false
+    }
+  }
+  return { variables: [...variables], balanceado: balanceado && abiertos === 0 }
+}
+
+/** Variables evaluadas por un condicional que no están habilitadas para el tipo. */
+export function condicionalesNoHabilitados(html, clavesHabilitadas = []) {
+  const habilitadas = new Set(clavesHabilitadas)
+  return analizarCondicionales(html).variables.filter((clave) => !habilitadas.has(clave))
+}
+
+/**
+ * HTML de un condicional listo para insertar en el editor: el marcador de apertura, un párrafo
+ * vacío para escribir el texto condicionado y el de cierre.
+ *
+ * @param {string} clave - Variable que se evalúa
+ * @param {boolean} [negado] - `true` conserva el texto cuando la variable NO tiene valor
+ */
+export function construirCondicional(clave, negado = false) {
+  return `<p>{{ si ${negado ? 'no ' : ''}${clave} }}</p><p></p><p>{{ /si }}</p>`
 }
 
 /**
@@ -225,7 +318,7 @@ export function fechaHoraLocal(iso) {
 
 /**
  * Lista de documentos que deben quedar firmados en una matrícula, con su escaneado
- * si ya se cargó: primero la hoja de matrícula, luego los documentos generados
+ * si ya se cargó: primero la hoja de matrícula, luego los demás documentos generados
  * (por tipo) y al final los escaneados sueltos con descripción libre ("otros").
  *
  * @param {Array<{ tipo_documento_id: number, tipo_documento: string }>} documentos - Generados para la matrícula
@@ -234,6 +327,8 @@ export function fechaHoraLocal(iso) {
  *   descripcion: string|null, otro: boolean, escaneado: Object|null }>}
  */
 export function checklistEscaneados(documentos = [], subidos = []) {
+  // La hoja de matrícula también es un documento generado, pero su escaneado va en la fila propia «hoja».
+  const generados = documentos.filter(d => d.codigo !== CODIGO_HOJA_MATRICULA)
   const porTipo = (tipoId) => subidos.find(s => s.tipo_documento_id === tipoId) ?? null
   const sinTipo = subidos.filter(s => !s.tipo_documento_id)
 
@@ -246,7 +341,7 @@ export function checklistEscaneados(documentos = [], subidos = []) {
       otro: false,
       escaneado: sinTipo.find(s => s.descripcion === DESCRIPCION_HOJA_MATRICULA) ?? null,
     },
-    ...documentos.map(d => ({
+    ...generados.map(d => ({
       clave: `tipo-${d.tipo_documento_id}`,
       nombre: d.tipo_documento,
       tipo_documento_id: d.tipo_documento_id,

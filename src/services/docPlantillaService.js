@@ -89,6 +89,27 @@ const docPlantillaService = {
     return data
   },
 
+  /**
+   * Espacios de firma de la versión, con el firmante aprobado de los de rol `funcionario`.
+   * También llegan en `getById` como `firmas`.
+   */
+  async getFirmas(id) {
+    const { data } = await api.get(`${BASE}/${id}/firmas`)
+    return data
+  },
+
+  /**
+   * Reemplaza la lista completa de espacios de firma (`[]` los quita). Solo versiones En Proceso.
+   * Permiso: aca_docPlantillaEditar.
+   *
+   * @param {number} id
+   * @param {Array<{ clave: string, etiqueta: string, rol: string, con_huella: boolean, firmante_id?: number }>} firmas
+   */
+  async syncFirmas(id, firmas) {
+    const { data } = await api.put(`${BASE}/${id}/firmas`, { firmas })
+    return data
+  },
+
   /** HTML con variables y bloques resueltos contra un registro real, sin emitir documento. */
   async previsualizar(id, entidadId = null) {
     const { data } = await api.post(`${BASE}/${id}/previsualizar`, entidadId ? { entidad_id: entidadId } : {})

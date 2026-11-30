@@ -27,6 +27,7 @@ import AreasView from './views/configuracion/AreasView.vue'
 import HorariosView from './views/configuracion/HorariosView.vue'
 import EpsView from './views/configuracion/EpsView.vue'
 import DiasNoLaborablesView from './views/configuracion/DiasNoLaborablesView.vue'
+import InstitutosView from './views/configuracion/InstitutosView.vue'
 import AcademicoLayout from './layouts/AcademicoLayout.vue'
 import ProgramacionesLayout from './layouts/ProgramacionesLayout.vue'
 import FinancieroLayout from './layouts/FinancieroLayout.vue'
@@ -57,6 +58,7 @@ import DocumentacionLayout    from './layouts/DocumentacionLayout.vue'
 import DocDocumentosView      from './views/academico/documentacion/DocDocumentosView.vue'
 import DocPlantillasView      from './views/academico/documentacion/DocPlantillasView.vue'
 import DocTiposDocumentoView  from './views/academico/documentacion/DocTiposDocumentoView.vue'
+import DocFirmantesView       from './views/academico/documentacion/DocFirmantesView.vue'
 import InventarioLayout from './layouts/InventarioLayout.vue'
 import CrmLayout        from './layouts/CrmLayout.vue'
 import ReferidosView    from './views/crm/ReferidosView.vue'
@@ -293,6 +295,12 @@ const routes = [
             name: 'DocTiposDocumento',
             meta: { permission: 'aca_docTipos' },
             component: DocTiposDocumentoView
+          },
+          {
+            path: 'firmantes',
+            name: 'DocFirmantes',
+            meta: { permission: 'aca_docFirmantes' },
+            component: DocFirmantesView
           }
         ]
       }
@@ -457,6 +465,12 @@ const routes = [
             name: 'DiasNoLaborables',
             meta: { permission: 'co_diasNoLaborables' },
             component: DiasNoLaborablesView
+          },
+          {
+            path: 'institutos',
+            name: 'Institutos',
+            meta: { permission: 'co_institutos' },
+            component: InstitutosView
           }
         ]
       },

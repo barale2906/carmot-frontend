@@ -5,6 +5,8 @@ vi.mock('@/services/docPlantillaService.js', () => ({
   default: {
     getById:       vi.fn(),
     getBloques:    vi.fn(),
+    getFirmas:     vi.fn(),
+    syncFirmas:    vi.fn(),
     update:        vi.fn(),
     syncBloques:   vi.fn(),
     previsualizar: vi.fn(),
@@ -13,9 +15,13 @@ vi.mock('@/services/docPlantillaService.js', () => ({
 vi.mock('@/services/docTipoDocumentoService.js', () => ({
   default: { getVariables: vi.fn() },
 }))
+vi.mock('@/services/docFirmanteService.js', () => ({
+  default: { getAll: vi.fn() },
+}))
 
 import docPlantillaService     from '@/services/docPlantillaService.js'
 import docTipoDocumentoService from '@/services/docTipoDocumentoService.js'
+import docFirmanteService      from '@/services/docFirmanteService.js'
 
 const PLANTILLA = {
   id: 7,
@@ -42,9 +48,14 @@ const BLOQUES = [
   { clave: 'sabana_notas', label: 'Sábana de notas', columnas: [{ clave: 'modulo', label: 'Módulo' }], configurado: true, columnas_activas: ['modulo'], titulos: { modulo: 'Asignatura' }, mostrar_resumen: false },
 ]
 
+const FIRMAS = [
+  { clave: 'firma_1', etiqueta: 'Contratante', rol: 'contratante', con_huella: true, firmante_id: null, firmante: null },
+]
+
 async function editorCargado(plantilla = PLANTILLA) {
   docPlantillaService.getById.mockResolvedValue({ data: plantilla })
   docPlantillaService.getBloques.mockResolvedValue({ data: BLOQUES })
+  docPlantillaService.getFirmas.mockResolvedValue({ data: FIRMAS })
   docTipoDocumentoService.getVariables.mockResolvedValue({ data: VARIABLES })
   const editor = usePlantillaEditor()
   await editor.cargar(plantilla.id)
@@ -59,6 +70,8 @@ describe('usePlantillaEditor — carga', () => {
 
     expect(docPlantillaService.getById).toHaveBeenCalledWith(7)
     expect(docPlantillaService.getBloques).toHaveBeenCalledWith(7)
+    expect(docPlantillaService.getFirmas).toHaveBeenCalledWith(7)
+    expect(editor.firmas.value).toEqual(FIRMAS)
     expect(docTipoDocumentoService.getVariables).toHaveBeenCalledWith(1)
     expect(editor.nombre.value).toBe('Contrato 2026')
     expect(editor.contenido.value).toBe('<p>{{ estudiante.name }}</p>')
@@ -186,5 +199,95 @@ describe('usePlantillaEditor — bloques y previsualización', () => {
 
     expect(await editor.previsualizar(345)).toBe('<p>Juan Pérez</p>')
     expect(docPlantillaService.previsualizar).toHaveBeenCalledWith(7, 345)
+  })
+})
+
+describe('usePlantillaEditor — condicionales y marcadores de firma', () => {
+  it('detecta condicionales con variables no habilitadas o sin cerrar', async () => {
+    const editor = await editorCargado()
+
+    editor.contenido.value = '<p>{{ si monto_letras }}</p><p>Texto</p><p>{{ /si }}</p>'
+    expect(editor.condicionalesInvalidos.value).toEqual(['monto_letras'])
+    expect(editor.condicionalesDesbalanceados.value).toBe(false)
+
+    editor.contenido.value = '<p>{{ si estudiante.name }}</p><p>Sin cierre</p>'
+    expect(editor.condicionalesInvalidos.value).toEqual([])
+    expect(editor.condicionalesDesbalanceados.value).toBe(true)
+  })
+
+  it('no guarda con condicionales mal formados', async () => {
+    const editor = await editorCargado()
+    editor.contenido.value = '<p>{{ si estudiante.name }}</p>'
+
+    expect(await editor.guardar()).toBe(false)
+    expect(editor.error.value).toContain('condicionales')
+    expect(docPlantillaService.update).not.toHaveBeenCalled()
+  })
+
+  it('los marcadores de firma no cuentan como variables inválidas', async () => {
+    const editor = await editorCargado()
+    editor.contenido.value = '<p>{{ firma.firma_1 }} {{ huella.firma_1 }} {{ firma.firma_1.nombre }} {{ foto.estudiante }}</p>'
+
+    expect(editor.variablesInvalidas.value).toEqual([])
+    expect(editor.firmasInvalidas.value).toEqual([])
+  })
+
+  it('avisa de marcadores de firma sin espacio y deja guardar igualmente', async () => {
+    const editor = await editorCargado()
+    editor.contenido.value = '<p>{{ firma.firma_9 }}</p>'
+    docPlantillaService.update.mockResolvedValue({ data: { id: 7 } })
+
+    expect(editor.firmasInvalidas.value).toEqual(['firma.firma_9'])
+    expect(await editor.guardar()).toBe(true)
+  })
+})
+
+describe('usePlantillaEditor — espacios de firma', () => {
+  const espacios = [
+    { clave: 'firma_1', etiqueta: 'Contratante', rol: 'contratante', con_huella: true },
+    { clave: 'firma_2', etiqueta: 'Representante legal', rol: 'funcionario', con_huella: false, firmante_id: '4' },
+  ]
+
+  it('guarda la lista completa y recarga los espacios', async () => {
+    const editor = await editorCargado()
+    docPlantillaService.syncFirmas.mockResolvedValue({ data: [] })
+
+    expect(await editor.guardarFirmas(espacios)).toBe(true)
+    expect(docPlantillaService.syncFirmas).toHaveBeenCalledWith(7, [
+      { clave: 'firma_1', etiqueta: 'Contratante', rol: 'contratante', con_huella: true },
+      { clave: 'firma_2', etiqueta: 'Representante legal', rol: 'funcionario', con_huella: false, firmante_id: 4 },
+    ])
+    expect(docPlantillaService.getFirmas).toHaveBeenCalledTimes(2)
+  })
+
+  it('un funcionario sin firmante no se envía al backend', async () => {
+    const editor = await editorCargado()
+
+    const ok = await editor.guardarFirmas([{ clave: 'firma_1', etiqueta: 'Representante', rol: 'funcionario', con_huella: false, firmante_id: '' }])
+
+    expect(ok).toBe(false)
+    expect(editor.errorFirmas.value).toContain('firmante aprobado')
+    expect(docPlantillaService.syncFirmas).not.toHaveBeenCalled()
+  })
+
+  it('expone el primer error 422 del backend', async () => {
+    const editor = await editorCargado()
+    docPlantillaService.syncFirmas.mockRejectedValue({
+      response: { data: { message: 'Error', errors: { 'firmas.0.firmante_id': ['El firmante debe estar aprobado.'] } } },
+    })
+
+    expect(await editor.guardarFirmas(espacios)).toBe(false)
+    expect(editor.errorFirmas.value).toBe('El firmante debe estar aprobado.')
+    expect(editor.guardandoFirmas.value).toBe(false)
+  })
+
+  it('carga solo los firmantes aprobados', async () => {
+    const editor = await editorCargado()
+    docFirmanteService.getAll.mockResolvedValue({ data: [{ id: 4, nombre: 'Laura' }] })
+
+    await editor.cargarFirmantes()
+
+    expect(docFirmanteService.getAll).toHaveBeenCalledWith(expect.objectContaining({ status: 2 }))
+    expect(editor.firmantes.value).toEqual([{ id: 4, nombre: 'Laura' }])
   })
 })

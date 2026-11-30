@@ -1,12 +1,17 @@
 import { ref, computed } from 'vue'
 import docPlantillaService      from '@/services/docPlantillaService.js'
 import docTipoDocumentoService  from '@/services/docTipoDocumentoService.js'
+import docFirmanteService       from '@/services/docFirmanteService.js'
 import {
   esPlantillaEditable,
   extraerMarcadores,
   variablesNoHabilitadas,
+  condicionalesNoHabilitados,
+  analizarCondicionales,
+  firmasNoResueltas,
   construirPayloadBloques,
 } from '@/utils/documentacion.js'
+import { FIRMANTE_STATUS, validarEspaciosFirma, construirPayloadFirmas } from '@/utils/firmas.js'
 
 /** El backend serializa un arreglo PHP vacío como `[]`; los títulos se manejan como objeto. */
 const normalizarBloque = (bloque) => ({
@@ -18,7 +23,8 @@ const normalizarBloque = (bloque) => ({
  * Estado y operaciones del editor de una versión de plantilla: carga el detalle
  * (con `contenido_html`), el catálogo de variables del tipo y el de bloques de
  * la versión; valida los marcadores antes de guardar y sincroniza la
- * configuración de columnas de cada bloque.
+ * configuración de columnas de cada bloque. También maneja los espacios de firma de la versión
+ * (quién firma el documento) y avisa de condicionales `{{ si … }}` y marcadores de firma que no se pueden resolver.
  *
  * Deja al componente como capa de presentación (editor, paneles y modales).
  */
@@ -26,12 +32,16 @@ export function usePlantillaEditor() {
   const plantilla    = ref(null)
   const variables    = ref([])
   const bloques      = ref([])
+  const firmas       = ref([])
+  const firmantes    = ref([])
   const nombre       = ref('')
   const contenido    = ref('')
   const cargando     = ref(false)
   const guardando    = ref(false)
   const error        = ref('')
   const erroresForm  = ref({})
+  const guardandoFirmas = ref(false)
+  const errorFirmas     = ref('')
 
   // Valores con los que se cargó la versión, para detectar cambios sin guardar.
   const original = ref({ nombre: '', contenido: '' })
@@ -53,6 +63,17 @@ export function usePlantillaEditor() {
     return extraerMarcadores(contenido.value).bloques.filter((clave) => !disponibles.has(clave))
   })
 
+  /** Variables evaluadas por un `{{ si … }}` que no están habilitadas para el tipo (el backend responde 422). */
+  const condicionalesInvalidos = computed(() =>
+    condicionalesNoHabilitados(contenido.value, clavesHabilitadas.value),
+  )
+
+  /** Algún `{{ si … }}` sin su `{{ /si }}` o al revés (el backend responde 422). */
+  const condicionalesDesbalanceados = computed(() => !analizarCondicionales(contenido.value).balanceado)
+
+  /** Marcadores de firma, huella o foto sin espacio que los resuelva; el backend lo rechaza al aprobar. */
+  const firmasInvalidas = computed(() => firmasNoResueltas(contenido.value, firmas.value))
+
   /** Bloques del catálogo que efectivamente aparecen en el contenido. */
   const bloquesUsados = computed(() => {
     const usados = new Set(extraerMarcadores(contenido.value).bloques)
@@ -71,6 +92,21 @@ export function usePlantillaEditor() {
     bloques.value = (res.data ?? []).map(normalizarBloque)
   }
 
+  async function cargarFirmas(id) {
+    const res = await docPlantillaService.getFirmas(id)
+    firmas.value = res.data ?? []
+  }
+
+  /** Firmantes aprobados que se pueden elegir en un espacio de rol `funcionario`. */
+  async function cargarFirmantes() {
+    try {
+      const res = await docFirmanteService.getAll({ status: FIRMANTE_STATUS.APROBADO, per_page: 100, sort_by: 'nombre' })
+      firmantes.value = res.data ?? []
+    } catch {
+      firmantes.value = []
+    }
+  }
+
   async function cargar(id) {
     cargando.value = true
     error.value    = ''
@@ -78,6 +114,7 @@ export function usePlantillaEditor() {
       const [resPlantilla] = await Promise.all([
         docPlantillaService.getById(id),
         cargarBloques(id),
+        cargarFirmas(id),
       ])
       aplicarPlantilla(resPlantilla.data)
       const resVariables = await docTipoDocumentoService.getVariables(resPlantilla.data.tipo_documento_id)
@@ -109,6 +146,10 @@ export function usePlantillaEditor() {
     }
     if (variablesInvalidas.value.length || bloquesInvalidos.value.length) {
       error.value = 'El contenido usa variables o bloques no disponibles para este tipo de documento. Quítalos antes de guardar.'
+      return false
+    }
+    if (condicionalesInvalidos.value.length || condicionalesDesbalanceados.value) {
+      error.value = 'Hay condicionales {{ si … }} mal formados: cada uno necesita su {{ /si }} y una variable habilitada.'
       return false
     }
 
@@ -151,6 +192,33 @@ export function usePlantillaEditor() {
     await cargarBloques(plantilla.value.id)
   }
 
+  /**
+   * Reemplaza los espacios de firma de la versión (el endpoint recibe la lista completa).
+   * Valida localmente las mismas reglas que el backend y deja el motivo en `errorFirmas`.
+   *
+   * @param {Array<{ clave: string, etiqueta: string, rol: string, con_huella?: boolean, firmante_id?: number|null }>} espacios
+   * @returns {Promise<boolean>} true si se guardó
+   */
+  async function guardarFirmas(espacios) {
+    errorFirmas.value = validarEspaciosFirma(espacios)
+    if (errorFirmas.value) return false
+
+    guardandoFirmas.value = true
+    try {
+      await docPlantillaService.syncFirmas(plantilla.value.id, construirPayloadFirmas(espacios))
+      await cargarFirmas(plantilla.value.id)
+      return true
+    } catch (e) {
+      const errores = e?.response?.data?.errors
+      errorFirmas.value = (errores && Object.values(errores)[0]?.[0])
+        ?? e?.response?.data?.message
+        ?? 'No se pudieron guardar los espacios de firma.'
+      return false
+    } finally {
+      guardandoFirmas.value = false
+    }
+  }
+
   /** HTML con variables y bloques resueltos contra un registro real, sin dejar entrada en la bitácora. */
   async function previsualizar(entidadId) {
     const res = await docPlantillaService.previsualizar(plantilla.value.id, entidadId)
@@ -162,6 +230,8 @@ export function usePlantillaEditor() {
     tipoDocumento,
     variables,
     bloques,
+    firmas,
+    firmantes,
     nombre,
     contenido,
     cargando,
@@ -172,10 +242,17 @@ export function usePlantillaEditor() {
     hayCambios,
     variablesInvalidas,
     bloquesInvalidos,
+    condicionalesInvalidos,
+    condicionalesDesbalanceados,
+    firmasInvalidas,
     bloquesUsados,
+    guardandoFirmas,
+    errorFirmas,
     cargar,
+    cargarFirmantes,
     guardar,
     guardarBloque,
+    guardarFirmas,
     previsualizar,
   }
 }

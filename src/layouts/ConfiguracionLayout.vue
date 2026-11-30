@@ -44,6 +44,9 @@ const navItems = computed(() => {
   if (userPermissions.value.includes('co_diasNoLaborables')) {
     items.push({ label: 'Días no laborables', to: '/configuracion/dias-no-laborables' })
   }
+  if (userPermissions.value.includes('co_institutos')) {
+    items.push({ label: 'Instituto', to: '/configuracion/institutos' })
+  }
   return items
 })
 </script>

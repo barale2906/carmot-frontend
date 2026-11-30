@@ -272,26 +272,21 @@
               <NavIcon name="eye" class="size-4" />
             </button>
             <button
-              type="button"
-              class="rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-              title="Imprimir hoja de matrícula"
-              :disabled="printing === row.id"
-              @click="handlePrintRow(row)"
-            >
-              <span
-                v-if="printing === row.id"
-                class="block size-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600"
-              />
-              <NavIcon v-else name="print" class="size-4" />
-            </button>
-            <button
               v-if="can('aca_documentoGenerar')"
               type="button"
               class="rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              title="Imprimir documentos de matrícula"
+              title="Hoja de matrícula y documentos (contrato, pagaré...)"
               @click="openDocumentosRow(row)"
             >
-              <NavIcon name="description" class="size-4" />
+              <NavIcon name="print" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Historial de cambios"
+              @click="openHistorialCambios(row)"
+            >
+              <NavIcon name="track_changes" class="size-4" />
             </button>
             <button
               type="button"
@@ -396,16 +391,10 @@
       :data="documentosData"
       :reimpresion="documentosReimpresion"
       @close="documentosModalOpen = false"
-      @hoja="onVerHojaMatricula"
     />
 
-    <!-- ── Modal: Hoja de matrícula imprimible ────────────────────────────── -->
-    <MatriculaPrintModal
-      :open="printModalOpen"
-      :data="printData"
-      :sedes="sedesRef"
-      @close="onPrintModalClose"
-    />
+    <!-- ── Modal: Historial de cambios de los datos de la matrícula ───────── -->
+    <MatriculaHistorialCambiosModal v-model="historialCambiosOpen" :matricula="historialCambiosMatricula" />
 
     <!-- ── Modal: Detalle ─────────────────────────────────────────────────── -->
     <ModalBase
@@ -631,6 +620,40 @@
         <p v-if="fieldErrors.observaciones?.[0]" class="text-xs text-red-600">
           {{ fieldErrors.observaciones[0] }}
         </p>
+
+        <!-- Menor de edad el día de la matrícula: el acudiente firma los contratos -->
+        <fieldset v-if="editEsMenor" class="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+          <legend class="px-1 text-sm font-medium text-amber-900">
+            Acudiente · el estudiante tiene {{ editEdad }} años el día de la matrícula
+          </legend>
+          <div class="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormInput v-model="form.nombre_contacto"   label="Nombre del acudiente"   required :error="fieldErrors.nombre_contacto?.[0]" />
+            <FormInput v-model="form.telefono_contacto" label="Teléfono del acudiente" required type="tel" :error="fieldErrors.telefono_contacto?.[0]" />
+            <FormInput v-model="form.correo_contacto"   label="Correo del acudiente"   type="email" :error="fieldErrors.correo_contacto?.[0]" />
+            <FormSelect
+              v-model="form.acudiente_tipo_identificacion"
+              label="Tipo de documento"
+              placeholder="Seleccionar..."
+              required
+              :options="TIPOS_IDENTIFICACION"
+              :error="fieldErrors.acudiente_tipo_identificacion?.[0]"
+            />
+            <FormInput v-model="form.acudiente_documento" label="Documento" required maxlength="30" :error="fieldErrors.acudiente_documento?.[0]" />
+            <FormInput v-model="form.acudiente_parentesco" label="Parentesco" placeholder="Madre, padre, tutor..." required :error="fieldErrors.acudiente_parentesco?.[0]" />
+            <FormInput v-model="form.acudiente_departamento_expedicion" label="Departamento de expedición" :error="fieldErrors.acudiente_departamento_expedicion?.[0]" />
+            <FormInput v-model="form.acudiente_ciudad_expedicion"       label="Ciudad de expedición"       :error="fieldErrors.acudiente_ciudad_expedicion?.[0]" />
+            <FormInput v-model="form.acudiente_direccion" label="Dirección" :error="fieldErrors.acudiente_direccion?.[0]" />
+          </div>
+        </fieldset>
+
+        <FormInput
+          v-model="form.motivo_cambio"
+          label="Motivo del cambio"
+          maxlength="255"
+          placeholder="Ej: Corrección de digitación"
+          help="Opcional. Queda en el historial de cambios junto a los campos que se modifiquen."
+          :error="fieldErrors.motivo_cambio?.[0]"
+        />
       </form>
 
       <template #footer>
@@ -814,12 +837,13 @@ import MatriculaEstadoAcademicoModal from '@/components/academico/MatriculaEstad
 import TrasladoModal from '@/components/traslados/TrasladoModal.vue'
 import { puedeTrasladar } from '@/utils/traslados.js'
 import { OPCIONES_ESTADO_ACADEMICO, claseEstadoAcademico } from '@/utils/estadoAcademico.js'
-import MatriculaPrintModal  from '@/components/academico/MatriculaPrintModal.vue'
 import MatriculaDocumentosModal from '@/components/academico/MatriculaDocumentosModal.vue'
-import { buildPrintDataFromRecord, fetchAllPoblaciones } from '@/composables/useMatriculaWizard.js'
+import MatriculaHistorialCambiosModal from '@/components/academico/MatriculaHistorialCambiosModal.vue'
+import { datosMatriculaGuardada } from '@/composables/useMatriculaWizard.js'
+import { esMenorDeEdad, calcularEdad, CAMPOS_ACUDIENTE } from '@/utils/menorEdad.js'
+import { TIPOS_IDENTIFICACION } from '@/utils/identificacion.js'
 
 import matriculaService from '@/services/matriculaService.js'
-import cicloService     from '@/services/cicloService.js'
 import sedeService      from '@/services/sedeService.js'
 import estudianteService from '@/services/estudianteService.js'
 import referidoService  from '@/services/referidoService.js'
@@ -891,33 +915,11 @@ const sedesRef       = ref([])
 
 // ─── Modales ──────────────────────────────────────────────────────────────────
 const wizardOpen = ref(false)
-const printModalOpen = ref(false)
 const documentosModalOpen = ref(false)
 /** Matrícula cuyos documentos se muestran y si se abrió desde el listado (reimpresión). */
 const documentosData = ref(null)
 const documentosReimpresion = ref(false)
-/** La hoja de matrícula se abrió desde los documentos: al cerrarla se regresa a ellos. */
-const volverADocumentos = ref(false)
-const printData = ref(null)
-const printing = ref(null)
 const modals = reactive({ edit: false, detail: false, delete: false, restore: false, forceDelete: false })
-
-// ─── Catálogos para reimprimir desde el listado (carga perezosa, una sola vez) ─
-const printLookups = { catalogs: {}, poblaciones: [] }
-let printLookupsPromise = null
-
-async function ensurePrintLookups() {
-  if (!printLookupsPromise) {
-    printLookupsPromise = Promise.all([
-      matriculaService.getFilters(),
-      fetchAllPoblaciones()
-    ]).then(([filtersRes, poblaciones]) => {
-      printLookups.catalogs    = filtersRes?.data ?? {}
-      printLookups.poblaciones = poblaciones
-    })
-  }
-  return printLookupsPromise
-}
 
 // ─── Formulario de edición ────────────────────────────────────────────────────
 const EMPTY_FORM = () => ({
@@ -928,10 +930,19 @@ const EMPTY_FORM = () => ({
   fecha_inicio:       '',
   monto:              '',
   observaciones:      '',
-  status:             '1'
+  status:             '1',
+  motivo_cambio:      '',
+  nombre_contacto:    '',
+  telefono_contacto:  '',
+  correo_contacto:    '',
+  ...Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, '']))
 })
 
 const form        = reactive(EMPTY_FORM())
+
+/** Menor de edad el día de la matrícula (con la fecha que se está editando): se piden los datos del acudiente. */
+const editEsMenor = computed(() => esMenorDeEdad(selected.value?.fecha_nacimiento, form.fecha_matricula))
+const editEdad    = computed(() => calcularEdad(selected.value?.fecha_nacimiento, form.fecha_matricula))
 const fieldErrors = ref({})
 // ─── Computed: opciones de selectores ────────────────────────────────────────
 const cursosOptions = computed(() =>
@@ -1128,64 +1139,29 @@ function closeWizard() {
  * Tras guardar la matrícula se generan sus documentos vigentes (contrato,
  * pagaré, etc.) y desde ahí se continúa al recibo de pago.
  */
-function onWizardSaved(printSnapshot) {
+function onWizardSaved(matriculaGuardada) {
   wizardOpen.value            = false
-  printData.value             = printSnapshot
-  documentosData.value        = printSnapshot
+  documentosData.value        = matriculaGuardada
   documentosReimpresion.value = false
   documentosModalOpen.value   = true
   Promise.all([loadData(1), loadStatistics()])
 }
 
-/** Abre la hoja de matrícula desde los documentos; al cerrarla se vuelve a ellos. */
-function onVerHojaMatricula() {
-  documentosModalOpen.value = false
-  volverADocumentos.value   = true
-  printModalOpen.value      = true
-}
-
-function onPrintModalClose() {
-  printModalOpen.value = false
-  if (volverADocumentos.value) {
-    volverADocumentos.value   = false
-    documentosModalOpen.value = true
-  }
-}
-
 // ─── Imprimir documentos de matrícula desde el listado ────────────────────────
-/** Reimprime los documentos vigentes que conforman la matrícula de la fila. */
+/** Reimprime la hoja de matrícula y los documentos vigentes que conforman la matrícula de la fila. */
 function openDocumentosRow(row) {
-  documentosData.value        = buildPrintDataFromRecord(row)
+  documentosData.value        = datosMatriculaGuardada(row)
   documentosReimpresion.value = true
   documentosModalOpen.value   = true
 }
 
-// ─── Imprimir hoja de matrícula desde el listado ──────────────────────────────
-async function handlePrintRow(row) {
-  printing.value = row.id
-  try {
-    await ensurePrintLookups()
-    const res = await matriculaService.getById(row.id, {
-      with: 'curso,ciclo,estudiante,matriculadoPor,comercial'
-    })
-    const record = res.data
+// ─── Historial de cambios ─────────────────────────────────────────────────────
+const historialCambiosOpen      = ref(false)
+const historialCambiosMatricula = ref(null)
 
-    // El endpoint de matrículas no resuelve la relación anidada `ciclo.sede`;
-    // se consulta el ciclo por separado para obtener el nombre de la sede.
-    if (record.ciclo?.id) {
-      try {
-        const cicloRes = await cicloService.getById(record.ciclo.id, { with: 'sede' })
-        record.ciclo.sede = cicloRes.data?.sede ?? null
-      } catch { /* se imprime sin sede si la consulta falla */ }
-    }
-
-    printData.value      = buildPrintDataFromRecord(record, printLookups)
-    printModalOpen.value = true
-  } catch (e) {
-    notifyError(e?.response?.data?.message ?? 'No se pudo cargar la información para imprimir.')
-  } finally {
-    printing.value = null
-  }
+function openHistorialCambios(row) {
+  historialCambiosMatricula.value = row
+  historialCambiosOpen.value      = true
 }
 
 // ─── Modal: detalle ───────────────────────────────────────────────────────────
@@ -1213,7 +1189,12 @@ function openEdit(row) {
     fecha_inicio:       row.fecha_inicio   ?? '',
     monto:              row.monto          ?? '',
     observaciones:      row.observaciones  ?? '',
-    status:             String(row.status  ?? '1')
+    status:             String(row.status  ?? '1'),
+    motivo_cambio:      '',
+    nombre_contacto:    row.nombre_contacto   ?? '',
+    telefono_contacto:  row.telefono_contacto ?? '',
+    correo_contacto:    row.correo_contacto   ?? '',
+    ...Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, row[campo] ?? '']))
   })
 
   modals.edit = true
@@ -1237,6 +1218,15 @@ async function submitEdit() {
     if (form.monto !== '')       payload.monto               = Number(form.monto)
     if (form.status !== '')      payload.status              = Number(form.status)
     payload.observaciones = form.observaciones || null
+    if (form.motivo_cambio.trim()) payload.motivo_cambio = form.motivo_cambio.trim()
+
+    // Un menor firma por medio de su acudiente: sus datos se corrigen aquí.
+    if (editEsMenor.value) {
+      payload.nombre_contacto   = form.nombre_contacto.trim()
+      payload.telefono_contacto = form.telefono_contacto.trim()
+      payload.correo_contacto   = form.correo_contacto.trim() || null
+      CAMPOS_ACUDIENTE.forEach(campo => { payload[campo] = form[campo].trim() || null })
+    }
 
     await matriculaService.update(selected.value.id, payload)
     notifySuccess('La matrícula fue actualizada correctamente.')

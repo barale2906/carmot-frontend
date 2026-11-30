@@ -18,6 +18,7 @@ import epsService            from '@/services/epsService.js'
 import { nombreCompleto }    from '@/utils/formatters.js'
 import { authService }       from '@/services/authService.js'
 import { useDescuentosMatricula } from '@/composables/useDescuentosMatricula.js'
+import { esMenorDeEdad, calcularEdad, faltantesAcudiente, CAMPOS_ACUDIENTE } from '@/utils/menorEdad.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Utilidades puras (exportadas para uso en el template)
@@ -89,96 +90,22 @@ export async function fetchAllPoblaciones() {
 }
 
 /**
- * Construye el mismo snapshot que `buildPrintData()` (ver más abajo, dentro del
- * composable) pero a partir de un registro de matrícula ya guardado — usado para
- * reimprimir la hoja desde el listado, donde no hay estado de wizard disponible.
+ * Datos mínimos de una matrícula guardada que necesitan los pasos posteriores al wizard
+ * (documentos, hoja de matrícula y recibo de pago). El contenido de los documentos lo arma
+ * el backend con la plantilla vigente, así que no se arma nada de la hoja en el frontend.
  *
- * @param {Object} record   Matrícula con relaciones: curso, ciclo (idealmente con ciclo.sede
- *                          ya resuelto a mano, ver MatriculaView.vue), estudiante, matriculado_por.
- * @param {Object} lookups  { catalogs, poblaciones } — mismos catálogos que usa el wizard.
+ * @param {Object} record - Matrícula (MatriculaResource o respuesta de creación)
+ * @param {number|null} [estudianteIdFallback] - Estudiante, si la respuesta no lo trae
+ * @returns {{ matriculaId: number|null, estudianteId: number|null, codigo: string }}
  */
-export function buildPrintDataFromRecord(record, { catalogs = {}, poblaciones = [] } = {}) {
-  const estudiante = record.estudiante ?? {}
-  const poblacion  = poblaciones.find(p => String(p.id) === String(record.lugar_origen_id))
-
-  const nombres = estudiante.primer_nombre
-    ? [estudiante.primer_nombre, estudiante.segundo_nombre].filter(Boolean).join(' ')
-    : (estudiante.name ?? '')
-  const apellidos = estudiante.primer_apellido
-    ? [estudiante.primer_apellido, estudiante.segundo_apellido].filter(Boolean).join(' ')
-    : ''
-
-  const anio = (record.fecha_matricula || today()).slice(0, 4)
-
+export function datosMatriculaGuardada(record, estudianteIdFallback = null) {
+  const matricula = record?.data ?? record ?? {}
+  const id        = matricula.id ?? null
+  const anio      = (matricula.fecha_matricula || today()).slice(0, 4)
   return {
-    matriculaId:  record.id ?? null,
-    estudianteId: record.estudiante_id ?? null,
-    codigo:       record.id ? `MAT-${anio}-${String(record.id).padStart(3, '0')}` : '',
-    fecha:        record.fecha_matricula,
-    sede:         record.ciclo?.sede?.nombre ?? record.sede?.nombre ?? '',
-    curso:        record.curso?.nombre ?? '',
-    ciclo:       record.ciclo?.nombre ?? '',
-
-    personal: {
-      nombres,
-      apellidos,
-      // El backend ya entrega etiquetas legibles (`*_texto`) para varios campos;
-      // se usan de primeras y se cae a los catálogos solo si no vienen.
-      tipoIdentificacion: record.tipo_identificacion_texto ?? catalogs.tipos_identificacion?.[record.tipo_identificacion] ?? '',
-      documento:          estudiante.documento ?? '',
-      expedicion:         [record.departamento_expedicion, record.ciudad_expedicion].filter(Boolean).join(', '),
-      fechaNacimiento:    record.fecha_nacimiento,
-      lugarOrigen:        record.lugar_origen?.nombre ?? (poblacion ? `${poblacion.nombre} (${poblacion.provincia})` : ''),
-      genero:             record.genero_texto ?? catalogs.generos?.[record.genero] ?? '',
-      estadoCivil:        record.estado_civil_texto ?? catalogs.estados_civiles?.[record.estado_civil] ?? '',
-      tipoSangre:         [
-        catalogs.grupos_sanguineos?.[record.grupo_sanguineo] ?? record.grupo_sanguineo,
-        record.rh_texto ?? catalogs.rhs?.[record.rh]
-      ].filter(Boolean).join(' ')
-    },
-
-    contacto: {
-      direccion: record.direccion,
-      telefono:  record.telefono,
-      celular:   record.celular,
-      email:     estudiante.email ?? ''
-    },
-
-    academico: {
-      nivelEducacion: record.nivel_educacion_texto ?? catalogs.niveles_educacion?.[record.nivel_educacion] ?? '',
-      ocupacion:      record.ocupacion,
-      empresa:        record.empresa,
-      estrato:        record.estrato,
-      regimenSalud:   record.regimen_salud_texto ?? catalogs.regimenes_salud?.[record.regimen_salud] ?? '',
-      eps:            record.eps?.nombre ?? ''
-    },
-
-    medica: {
-      enfermedadPrioritaria: Boolean(record.enfermedad_prioritaria),
-      enfermedadDetalle:     record.enfermedad_detalle ?? '',
-      discapacidad:          Boolean(record.discapacidad),
-      tipoDiscapacidad:      record.tipo_discapacidad_texto ?? catalogs.tipos_discapacidad?.[record.tipo_discapacidad] ?? ''
-    },
-
-    detalleCurso: {
-      fechaInicio: record.fecha_inicio,
-      monto:       record.monto,
-      tallaOverol: record.talla_overol,
-      tallaBotas:  record.talla_botas
-    },
-
-    emergencia: {
-      nombre:   record.nombre_contacto,
-      telefono: record.telefono_contacto,
-      correo:   record.correo_contacto
-    },
-
-    apruebaUsoImagen:  Boolean(record.aprueba_uso_imagen),
-    observaciones:     record.observaciones,
-    multiculturalidad: record.multiculturalidad,
-    // La foto se guarda en el registro de la matrícula, no en el usuario.
-    fotoUrl:           record.foto_url || record.foto || estudiante.foto_url || estudiante.foto || null,
-    registradoPor:     record.matriculado_por?.name ?? ''
+    matriculaId:  id,
+    estudianteId: matricula.estudiante_id ?? estudianteIdFallback ?? null,
+    codigo:       id ? `MAT-${anio}-${String(id).padStart(3, '0')}` : ''
   }
 }
 
@@ -218,7 +145,9 @@ const FIELD_STEP_MAP = {
   monto: 5, valor_cuota: 5, status: 5, observaciones: 5,
   como_entero_curso: 5, talla_overol: 5, talla_botas: 5, multiculturalidad: 5,
   nombre_contacto: 5, telefono_contacto: 5, correo_contacto: 5,
-  conocimiento_curso: 5, aprueba_uso_imagen: 5
+  conocimiento_curso: 5, aprueba_uso_imagen: 5,
+  acudiente_tipo_identificacion: 5, acudiente_documento: 5, acudiente_departamento_expedicion: 5,
+  acudiente_ciudad_expedicion: 5, acudiente_parentesco: 5, acudiente_direccion: 5
 }
 
 /**
@@ -358,6 +287,18 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
     aprueba_uso_imagen: false,
     multiculturalidad:  ''
   })
+
+  // ── Acudiente (paso 5): solo aplica si el estudiante es menor de edad el día de la matrícula ──
+  // Su nombre, teléfono y correo son los del contacto de emergencia (`detalles.*_contacto`).
+  const acudiente = reactive(_defaultAcudiente())
+
+  const edadEstudiante = computed(() => calcularEdad(datosPersonales.fecha_nacimiento, detalles.fecha_matricula))
+  const esMenor        = computed(() => esMenorDeEdad(datosPersonales.fecha_nacimiento, detalles.fecha_matricula))
+
+  /** Datos del acudiente que faltan para matricular a un menor (vacío si no aplica o está completo). */
+  const faltantesDelAcudiente = computed(() =>
+    esMenor.value ? faltantesAcudiente({ ...detalles, ...acudiente }) : []
+  )
 
   // ── Computed: selectores ────────────────────────────────────────────────────
 
@@ -507,7 +448,8 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
           !!detalles.fecha_matricula &&
           !!detalles.fecha_inicio &&
           detalles.monto !== '' && detalles.monto !== null &&
-          !fechaInicioError.value
+          !fechaInicioError.value &&
+          !faltantesDelAcudiente.value.length
         )
       default: return true
     }
@@ -828,6 +770,8 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
         aprueba_uso_imagen: Boolean(d.aprueba_uso_imagen),
         multiculturalidad:  d.multiculturalidad  ?? ''
       })
+
+      Object.assign(acudiente, Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, d[campo] ?? ''])))
     } catch { /* 404 u otro error: el estudiante no tiene matrículas previas */ }
     _aplicarDatosReferido()
   }
@@ -854,6 +798,7 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
   function _resetDatosPrecargados() {
     Object.assign(datosPersonales, _defaultDatosPersonales())
     Object.assign(detalles, _defaultDetallesPrecarga())
+    Object.assign(acudiente, _defaultAcudiente())
     matriculaReferenciaId.value = null
     fotoExistente.value         = null
     _aplicarDatosReferido()
@@ -1046,8 +991,7 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
 
       const matricula = await matriculaService.create(payload)
       // Se pasa estudianteId explícito porque en la ruta de nuevo estudiante
-      // (not_found) estudianteEncontrado permanece null y buildPrintData no puede
-      // derivar el ID desde ahí.
+      // (not_found) estudianteEncontrado permanece null y no se puede derivar desde ahí.
       onSuccess?.(matricula, estudianteId)
     } catch (e) {
       _handleApiError(e)
@@ -1182,6 +1126,11 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
       telefono_contacto: str(detalles.telefono_contacto),
       correo_contacto:   str(detalles.correo_contacto),
 
+      // ── Acudiente: solo si el estudiante es menor el día de la matrícula ──
+      ...(esMenor.value
+        ? Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, str(acudiente[campo])]))
+        : {}),
+
       // ── Identificación (opcionales) ───────────────────────────────────────
       tipo_identificacion:     str(datosPersonales.tipo_identificacion),
       departamento_expedicion: str(datosPersonales.departamento_expedicion),
@@ -1211,89 +1160,6 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
 
     // Elimina los campos opcionales que son undefined (no enviados al backend)
     return _omitUndefined(payload)
-  }
-
-  // ── Hoja de matrícula imprimible ─────────────────────────────────────────────
-
-  /**
-   * Construye el snapshot de datos para la hoja de matrícula imprimible
-   * (ver MatriculaPrintModal.vue), a partir del estado ya recolectado en el
-   * wizard. Se invoca justo después de un `submit()` exitoso.
-   */
-  function buildPrintData(matricula, estudianteIdFallback = null) {
-    const record = matricula?.data ?? matricula ?? {}
-    const matriculaId = record.id ?? null
-    const anio = (detalles.fecha_matricula || today()).slice(0, 4)
-
-    const findLabel = (opts, value) => opts.find(o => String(o.value) === String(value))?.label ?? ''
-
-    return {
-      matriculaId,
-      estudianteId: record.estudiante_id ?? estudianteIdFallback ?? estudianteEncontrado.value?.id ?? null,
-      codigo: matriculaId ? `MAT-${anio}-${String(matriculaId).padStart(3, '0')}` : '',
-      fecha: detalles.fecha_matricula,
-      sede: sedeDelCiclo.value?.nombre ?? cicloSeleccionado.value?.sede?.nombre ?? '',
-      curso: cursosMap.value[cursoId.value] ?? '',
-      ciclo: cicloSeleccionado.value?.nombre ?? '',
-
-      personal: {
-        nombres:             [estudianteForm.primer_nombre, estudianteForm.segundo_nombre].filter(Boolean).join(' '),
-        apellidos:           [estudianteForm.primer_apellido, estudianteForm.segundo_apellido].filter(Boolean).join(' '),
-        tipoIdentificacion:  findLabel(catalogOpts.value.tiposIdentificacion, datosPersonales.tipo_identificacion),
-        documento:           estudianteForm.documento,
-        expedicion:          [datosPersonales.departamento_expedicion, datosPersonales.ciudad_expedicion].filter(Boolean).join(', '),
-        fechaNacimiento:     datosPersonales.fecha_nacimiento,
-        lugarOrigen:         findLabel(lugarOrigenOpciones.value, datosPersonales.lugar_origen_id),
-        genero:              findLabel(catalogOpts.value.generos, datosPersonales.genero),
-        estadoCivil:         findLabel(catalogOpts.value.estadosCiviles, datosPersonales.estado_civil),
-        tipoSangre:          [findLabel(catalogOpts.value.gruposSanguineos, datosPersonales.grupo_sanguineo), findLabel(catalogOpts.value.rhs, datosPersonales.rh)].filter(Boolean).join(' ')
-      },
-
-      contacto: {
-        direccion: datosPersonales.direccion,
-        telefono:  datosPersonales.telefono,
-        celular:   datosPersonales.celular,
-        email:     estudianteForm.email
-      },
-
-      academico: {
-        nivelEducacion: findLabel(catalogOpts.value.nivelesEducacion, datosPersonales.nivel_educacion),
-        ocupacion:      datosPersonales.ocupacion,
-        empresa:        datosPersonales.empresa,
-        estrato:        datosPersonales.estrato,
-        regimenSalud:   findLabel(catalogOpts.value.regimenesSalud, datosPersonales.regimen_salud),
-        eps:            findLabel(epsOpciones.value, datosPersonales.eps_id)
-      },
-
-      medica: {
-        enfermedadPrioritaria: Boolean(datosPersonales.enfermedad_prioritaria),
-        enfermedadDetalle:     datosPersonales.enfermedad_detalle,
-        discapacidad:          Boolean(datosPersonales.discapacidad),
-        tipoDiscapacidad:      findLabel(catalogOpts.value.tiposDiscapacidad, datosPersonales.tipo_discapacidad)
-      },
-
-      detalleCurso: {
-        fechaInicio: detalles.fecha_inicio,
-        monto:       detalles.monto,
-        tallaOverol: detalles.talla_overol,
-        tallaBotas:  detalles.talla_botas
-      },
-
-      emergencia: {
-        nombre:   detalles.nombre_contacto,
-        telefono: detalles.telefono_contacto,
-        correo:   detalles.correo_contacto
-      },
-
-      apruebaUsoImagen:  Boolean(detalles.aprueba_uso_imagen),
-      observaciones:     detalles.observaciones,
-      multiculturalidad: detalles.multiculturalidad,
-      // Se prefiere la URL que devuelve el backend tras guardar (ya persistida en el
-      // servidor) sobre un blob: local — los navegadores no siempre resuelven blobs
-      // de forma confiable durante la generación del PDF de impresión.
-      fotoUrl:           record.foto_url || record.foto || fotoExistente.value || null,
-      registradoPor:     comercialesMap.value[detalles.matriculado_por_id] ?? ''
-    }
   }
 
   /**
@@ -1412,13 +1278,13 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
 
     // Paso 5 — Detalles de matrícula
     detalles, comercialesOpciones, comercialesMap, sedeDelCiclo,
-    fechaInicioError,
+    fechaInicioError, acudiente, esMenor, edadEstudiante, faltantesDelAcudiente,
 
     // Paso 6 — Confirmación
     tieneAlgunDatoPersonal,
 
     // Acciones
-    submit, init, loadCatalogs, buildPrintData,
+    submit, init, loadCatalogs,
 
     // Utilidades
     formatDate, formatCOP
@@ -1445,6 +1311,11 @@ function _defaultDatosPersonales() {
     nivel_educacion: '', ocupacion: '', empresa: '', estrato: '', regimen_salud: '', eps_id: '',
     enfermedad_prioritaria: false, enfermedad_detalle: '', discapacidad: false, tipo_discapacidad: '', foto: null
   }
+}
+
+/** Valores en blanco de los datos del acudiente (paso 5). */
+function _defaultAcudiente() {
+  return Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, '']))
 }
 
 /** Valores en blanco del subconjunto de `detalles` (paso 5) que entrega la precarga. */
