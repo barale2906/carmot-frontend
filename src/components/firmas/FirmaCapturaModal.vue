@@ -13,14 +13,18 @@
 
       <section class="flex flex-col gap-2">
         <h3 class="text-sm font-medium text-slate-900">Firma</h3>
+        <p class="text-xs text-slate-500">
+          No se necesita una tableta: se puede firmar con el mouse, el dedo en una pantalla táctil o un lápiz óptico.
+        </p>
         <FirmaPad v-model="trazos" @dispositivo="dispositivoFirma = $event" />
       </section>
 
       <section v-if="espacio.con_huella" class="flex flex-col gap-2">
         <h3 class="text-sm font-medium text-slate-900">Huella</h3>
-        <p v-if="!huellaPermitida" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-          {{ motivoHuella }}
-        </p>
+        <div v-if="!huellaPermitida" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          <p>{{ motivoHuella }}</p>
+          <p class="mt-1">La firma sí se puede guardar ahora; la huella queda pendiente.</p>
+        </div>
         <HuellaCaptura v-else v-model="huella" />
       </section>
 

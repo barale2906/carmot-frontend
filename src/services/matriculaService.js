@@ -1,4 +1,5 @@
 import api from './api.js'
+import { nombreArchivoDeCabecera } from '@/utils/descargas.js'
 
 const BASE = '/academico/matriculas'
 
@@ -101,6 +102,23 @@ const matriculaService = {
   async evaluacionCierre(id) {
     const { data } = await api.get(`${BASE}/${id}/evaluacion-cierre`)
     return data
+  },
+
+  /**
+   * Informe de matriculados para entes de control (plantilla oficial .xls, una fila por matrícula;
+   * las anuladas no se reportan). Permiso: aca_matriculas. Los errores de validación (422) llegan
+   * como Blob: leerlos con `cuerpoErrorBlob`.
+   *
+   * @param {{ sede_id?: number, curso_id?: number, ciclo_id?: number, estado_academico?: number,
+   *           fecha_matricula_inicio?: string, fecha_matricula_fin?: string }} [filtros]
+   * @returns {Promise<{ archivo: Blob, nombre: string }>}
+   */
+  async descargarReporteMatriculados(filtros = {}) {
+    const { data, headers } = await api.get(`${BASE}/reporte-matriculados`, {
+      params: filtros,
+      responseType: 'blob'
+    })
+    return { archivo: data, nombre: nombreArchivoDeCabecera(headers, 'matriculados.xls') }
   },
 
   async historialEstados(id) {

@@ -173,9 +173,9 @@
           <li v-for="item in detalleOC.items ?? []" :key="item.id" class="flex items-center justify-between px-4 py-3">
             <div>
               <p class="text-sm font-medium text-slate-900">{{ item.producto?.nombre ?? '—' }}</p>
-              <p class="text-xs text-slate-400">Solicitado: {{ item.cantidad }} · Recibido: {{ item.cantidad_recibida ?? 0 }}</p>
+              <p class="text-xs text-slate-400">Solicitado: {{ item.cantidad_solicitada }} · Recibido: {{ item.cantidad_recibida ?? 0 }}</p>
             </div>
-            <span class="font-mono text-sm">{{ formatCurrency(item.precio_unitario) }}</span>
+            <span class="font-mono text-sm">{{ formatCurrency(item.precio_costo_unitario) }}</span>
           </li>
         </ul>
       </div>
@@ -343,9 +343,9 @@ async function openRecepcion(row) {
     recepcionItems.value = (recepcionOC.value.items ?? []).map(item => ({
       orden_item_id: item.id,
       nombre: item.producto?.nombre ?? '—',
-      cantidad_solicitada: item.cantidad,
-      cantidad_recibida: item.cantidad - (item.cantidad_recibida ?? 0),
-      precio_costo_unitario: item.precio_unitario ?? '',
+      cantidad_solicitada: item.cantidad_solicitada,
+      cantidad_recibida: item.cantidad_pendiente ?? (item.cantidad_solicitada - (item.cantidad_recibida ?? 0)),
+      precio_costo_unitario: item.precio_costo_unitario ?? '',
     }))
   } catch { recepcionOC.value = row; recepcionItems.value = [] }
   recepcionError.value = ''; showRecepcion.value = true
@@ -353,7 +353,11 @@ async function openRecepcion(row) {
 
 async function handleRecibir() {
   savingRecepcion.value = true; recepcionError.value = ''
-  const items = recepcionItems.value.map(i => ({ orden_item_id: i.orden_item_id, cantidad_recibida: Number(i.cantidad_recibida), precio_costo_unitario: Number(i.precio_costo_unitario) }))
+  // El backend exige al menos 1 unidad por ítem: los ya completos o sin recibir no se envían
+  const items = recepcionItems.value
+    .filter(i => Number(i.cantidad_recibida) > 0)
+    .map(i => ({ orden_item_id: i.orden_item_id, cantidad_recibida: Number(i.cantidad_recibida), precio_costo_unitario: Number(i.precio_costo_unitario) }))
+  if (!items.length) { recepcionError.value = 'Indica la cantidad recibida de al menos un ítem.'; savingRecepcion.value = false; return }
   try {
     await invOrdenCompraService.recibir(recepcionOC.value.id, items)
     notifySuccess('Recepción registrada. El stock fue actualizado.')
@@ -381,7 +385,7 @@ async function handleSubmit() {
     almacen_id: ocForm.almacen_id,
     fecha_esperada: ocForm.fecha_esperada || null,
     observaciones: ocForm.observaciones.trim() || null,
-    items: ocForm.items.filter(i => i.producto_id).map(i => ({ producto_id: Number(i.producto_id), cantidad: Number(i.cantidad), precio_unitario: i.precio_unitario ? Number(i.precio_unitario) : null })),
+    items: ocForm.items.filter(i => i.producto_id).map(i => ({ producto_id: Number(i.producto_id), cantidad_solicitada: Number(i.cantidad), precio_costo_unitario: i.precio_unitario ? Number(i.precio_unitario) : null })),
   }
   try {
     await invOrdenCompraService.create(payload)

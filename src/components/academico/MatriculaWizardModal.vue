@@ -648,6 +648,16 @@
                   />
                 </div>
               </WizardFieldset>
+
+              <WizardFieldset legend="Informe a entes de control">
+                <MatriculaPoblacionCampos
+                  :model-value="datosPersonales"
+                  :situaciones-ocupacionales="catalogOpts.situacionesOcupacionales"
+                  :niveles-sisben="catalogOpts.nivelesSisben"
+                  :errors="fieldErrors"
+                  @update:model-value="Object.assign(datosPersonales, $event)"
+                />
+              </WizardFieldset>
             </div>
 
             <!-- ─── Paso 5: Detalles de matrícula ────────── -->
@@ -995,6 +1005,7 @@ import FormSelect     from '@/components/forms/FormSelect.vue'
 import FormTextarea   from '@/components/forms/FormTextarea.vue'
 import FormFileUpload from '@/components/forms/FormFileUpload.vue'
 import DescuentosMatriculaPanel from '@/components/academico/DescuentosMatriculaPanel.vue'
+import MatriculaPoblacionCampos from '@/components/academico/MatriculaPoblacionCampos.vue'
 
 import { useMatriculaWizard, datosMatriculaGuardada, WIZARD_STEPS, formatDate, formatCOP } from '@/composables/useMatriculaWizard.js'
 import { useNotification } from '@/composables/useNotification.js'

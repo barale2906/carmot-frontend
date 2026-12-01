@@ -77,6 +77,10 @@ import EntregasView                  from './views/inventario/EntregasView.vue'
 import OrdenesCompraView             from './views/inventario/OrdenesCompraView.vue'
 import InvTransferenciasPendientes   from './views/inventario/TransferenciasPendientesView.vue'
 import InvRecibosPagoView            from './views/inventario/InvRecibosPagoView.vue'
+import SolicitudesCompraView         from './views/inventario/SolicitudesCompraView.vue'
+import SolicitudCompraFormView       from './views/inventario/SolicitudCompraFormView.vue'
+import SolicitudCompraDetalleView    from './views/inventario/SolicitudCompraDetalleView.vue'
+import ProductosAlternosView         from './views/inventario/ProductosAlternosView.vue'
 import './assets/styles/main.css'
 
 const routes = [
@@ -581,6 +585,36 @@ const routes = [
             name: 'InvOrdenesCompra',
             meta: { permission: 'inv_oc' },
             component: OrdenesCompraView
+          },
+          {
+            path: 'solicitudes-compra',
+            name: 'InvSolicitudesCompra',
+            meta: { permission: 'inv_solicitudes' },
+            component: SolicitudesCompraView
+          },
+          {
+            path: 'solicitudes-compra/nueva',
+            name: 'InvSolicitudCompraNueva',
+            meta: { permission: 'inv_solicitudesCrear' },
+            component: SolicitudCompraFormView
+          },
+          {
+            path: 'solicitudes-compra/:id(\\d+)/editar',
+            name: 'InvSolicitudCompraEditar',
+            meta: { permission: 'inv_solicitudesCrear' },
+            component: SolicitudCompraFormView
+          },
+          {
+            path: 'solicitudes-compra/:id(\\d+)',
+            name: 'InvSolicitudCompraDetalle',
+            meta: { permission: 'inv_solicitudes' },
+            component: SolicitudCompraDetalleView
+          },
+          {
+            path: 'productos-alternos',
+            name: 'InvProductosAlternos',
+            meta: { permission: 'inv_productosAlternos' },
+            component: ProductosAlternosView
           },
           {
             path: 'transferencias',

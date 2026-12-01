@@ -54,22 +54,40 @@ export function imprimirPdf(contenido) {
 }
 
 /**
- * Extrae el mensaje de error de una respuesta con `responseType: 'blob'`,
- * donde el JSON del backend llega envuelto en un Blob.
+ * Cuerpo JSON de un error de una respuesta con `responseType: 'blob'`, donde el
+ * JSON del backend llega envuelto en un Blob. `{}` si no se puede interpretar.
+ *
+ * @param {Object} error - Error de axios
+ * @returns {Promise<{ message?: string, errors?: Object }>}
+ */
+export async function cuerpoErrorBlob(error) {
+  const data = error?.response?.data
+  if (!(data instanceof Blob)) return data ?? {}
+  try {
+    return JSON.parse(await leerTextoBlob(data)) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Extrae el mensaje de error de una respuesta con `responseType: 'blob'`.
  *
  * @param {Object} error - Error de axios
  * @param {string} fallback
  */
 export async function mensajeErrorBlob(error, fallback) {
-  const data = error?.response?.data
-  if (data instanceof Blob) {
-    try {
-      return JSON.parse(await leerTextoBlob(data))?.message ?? fallback
-    } catch {
-      return fallback
-    }
-  }
-  return data?.message ?? fallback
+  return (await cuerpoErrorBlob(error))?.message ?? fallback
+}
+
+/**
+ * Nombre del archivo que indica la cabecera `Content-Disposition`.
+ *
+ * @param {Object} [headers] - Cabeceras de la respuesta de axios
+ * @param {string} fallback
+ */
+export function nombreArchivoDeCabecera(headers, fallback) {
+  return /filename="?([^";]+)"?/.exec(headers?.['content-disposition'] ?? '')?.[1] ?? fallback
 }
 
 /** `Blob.text()` con respaldo en FileReader (no disponible en todos los entornos). */

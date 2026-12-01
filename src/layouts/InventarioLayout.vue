@@ -85,6 +85,18 @@ const groups = [
       { label: 'Órdenes de compra', to: '/inventario/ordenes-compra' },
     ],
   },
+  {
+    routes: [
+      '/inventario/solicitudes-compra',
+      '/inventario/productos-alternos',
+    ],
+    title: 'Solicitudes de compra',
+    description: 'Pide repuestos, herramientas e insumos para las clases y gestiona los productos de compra ocasional.',
+    items: [
+      { label: 'Solicitudes de compra', to: '/inventario/solicitudes-compra' },
+      { label: 'Productos alternos',    to: '/inventario/productos-alternos' },
+    ],
+  },
 ]
 
 const fallback = {
@@ -93,7 +105,10 @@ const fallback = {
   items: [],
 }
 
+// Las pantallas de una solicitud (nueva, detalle, editar) cuelgan de la ruta del grupo
+const perteneceARuta = (ruta) => route.path === ruta || route.path.startsWith(`${ruta}/`)
+
 const currentGroup = computed(() =>
-  groups.find((g) => g.routes.includes(route.path)) ?? fallback
+  groups.find((g) => g.routes.some(perteneceARuta)) ?? fallback
 )
 </script>

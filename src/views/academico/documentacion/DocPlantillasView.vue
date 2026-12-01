@@ -6,7 +6,7 @@
       <h2 id="filtros-plantillas-heading" class="sr-only">Filtros de versiones</h2>
       <div class="flex flex-wrap items-end gap-4">
         <FilterField size="search">
-          <FormInputSearch v-model="filters.search" label="Buscar:" placeholder="Nombre de la versión..." @input="onSearchInput" />
+          <FormInputSearch v-model="filters.search" label="Buscar:" placeholder="Versión, tipo de documento o código..." @input="onSearchInput" />
         </FilterField>
         <div class="w-full sm:w-[260px]">
           <FormSelect v-model="filters.tipo_documento_id" label="Tipo de documento:" placeholder="Todos" :options="tiposOptions" @change="loadPlantillas(1)" />

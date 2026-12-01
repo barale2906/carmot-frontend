@@ -23,6 +23,8 @@ import invVentaService        from '@/services/invVentaService.js'
 import invPedidoService       from '@/services/invPedidoService.js'
 import invEntregaService      from '@/services/invEntregaService.js'
 import invOrdenCompraService  from '@/services/invOrdenCompraService.js'
+import invSolicitudCompraService from '@/services/invSolicitudCompraService.js'
+import invProductoAlternoService from '@/services/invProductoAlternoService.js'
 
 const mockPaginated = (items) => ({ data: items, meta: { current_page: 1, last_page: 1, total: items.length } })
 const ok = (data) => Promise.resolve({ data })
@@ -633,5 +635,87 @@ describe('invPrecioService — sincronizar', () => {
     api.post.mockResolvedValue(ok({ message: 'Precios sincronizados.', data: [] }))
     await invPrecioService.sincronizar(7, [])
     expect(api.post).toHaveBeenCalledWith(`${BASE_PRECIOS}/lista/7/sincronizar`, { items: [] })
+  })
+})
+
+// ─── invSolicitudCompraService ────────────────────────────────────────────────
+
+describe('invSolicitudCompraService', () => {
+  const BASE = '/inventarios/solicitudes-compra'
+
+  it('getAll llama GET con params', async () => {
+    api.get.mockResolvedValue(ok(mockPaginated([])))
+    await invSolicitudCompraService.getAll({ status: 'pendiente', page: 2 })
+    expect(api.get).toHaveBeenCalledWith(BASE, { params: { status: 'pendiente', page: 2 } })
+  })
+
+  it('getFilters llama GET /filters', async () => {
+    api.get.mockResolvedValue(ok({ data: { grupos: [], estados: [] } }))
+    await invSolicitudCompraService.getFilters()
+    expect(api.get).toHaveBeenCalledWith(`${BASE}/filters`)
+  })
+
+  it('getById, create y update usan la ruta base', async () => {
+    api.get.mockResolvedValue(ok({ data: { id: 1 } }))
+    api.post.mockResolvedValue(ok({ data: { id: 1 } }))
+    api.put.mockResolvedValue(ok({ data: { id: 1 } }))
+    await invSolicitudCompraService.getById(1)
+    await invSolicitudCompraService.create({ sede_id: 1 })
+    await invSolicitudCompraService.update(1, { items: [] })
+    expect(api.get).toHaveBeenCalledWith(`${BASE}/1`)
+    expect(api.post).toHaveBeenCalledWith(BASE, { sede_id: 1 })
+    expect(api.put).toHaveBeenCalledWith(`${BASE}/1`, { items: [] })
+  })
+
+  it('enviar y cancelar hacen POST sin cuerpo', async () => {
+    api.post.mockResolvedValue(ok({ data: {} }))
+    await invSolicitudCompraService.enviar(3)
+    await invSolicitudCompraService.cancelar(3)
+    expect(api.post).toHaveBeenCalledWith(`${BASE}/3/enviar`)
+    expect(api.post).toHaveBeenCalledWith(`${BASE}/3/cancelar`)
+  })
+
+  it('decidir envía almacén y decisiones y devuelve las órdenes de compra', async () => {
+    const respuesta = { data: { id: 3 }, ordenes_compra: [{ id: 9 }] }
+    api.post.mockResolvedValue(ok(respuesta))
+    const payload = { almacen_id: 3, decisiones: [{ item_id: 1, aprobado: true, proveedor_id: 2 }] }
+    const res = await invSolicitudCompraService.decidir(3, payload)
+    expect(api.post).toHaveBeenCalledWith(`${BASE}/3/decidir`, payload)
+    expect(res.ordenes_compra).toHaveLength(1)
+  })
+})
+
+// ─── invProductoAlternoService ────────────────────────────────────────────────
+
+describe('invProductoAlternoService', () => {
+  const BASE = '/inventarios/productos-alternos'
+
+  it('getAll y getActivos envían los params', async () => {
+    api.get.mockResolvedValue(ok(mockPaginated([])))
+    await invProductoAlternoService.getAll({ search: 'punta', grupo: 'herramienta' })
+    await invProductoAlternoService.getActivos({ search: 'cable' })
+    expect(api.get).toHaveBeenCalledWith(BASE, { params: { search: 'punta', grupo: 'herramienta' } })
+    expect(api.get).toHaveBeenCalledWith(`${BASE}/activos`, { params: { search: 'cable' } })
+  })
+
+  it('CRUD y papelera usan las rutas del backend', async () => {
+    api.get.mockResolvedValue(ok({}))
+    api.post.mockResolvedValue(ok({}))
+    api.put.mockResolvedValue(ok({}))
+    api.delete.mockResolvedValue(ok({}))
+    await invProductoAlternoService.getTrashed()
+    await invProductoAlternoService.getById(1)
+    await invProductoAlternoService.create({ nombre: 'A', grupo: 'insumo' })
+    await invProductoAlternoService.update(1, { nombre: 'B' })
+    await invProductoAlternoService.delete(1)
+    await invProductoAlternoService.restore(1)
+    await invProductoAlternoService.forceDelete(1)
+    expect(api.get).toHaveBeenCalledWith(`${BASE}/trashed`, { params: {} })
+    expect(api.get).toHaveBeenCalledWith(`${BASE}/1`)
+    expect(api.post).toHaveBeenCalledWith(BASE, { nombre: 'A', grupo: 'insumo' })
+    expect(api.put).toHaveBeenCalledWith(`${BASE}/1`, { nombre: 'B' })
+    expect(api.delete).toHaveBeenCalledWith(`${BASE}/1`)
+    expect(api.post).toHaveBeenCalledWith(`${BASE}/1/restore`)
+    expect(api.delete).toHaveBeenCalledWith(`${BASE}/1/force-delete`)
   })
 })

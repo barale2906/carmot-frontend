@@ -232,7 +232,7 @@ export function reglaHuella(codigoDocumento, autorizacion) {
   if (!autorizacion?.presente) {
     return {
       permitida: false,
-      motivo: 'La autorización de tratamiento de datos aún no está vigente: el área jurídica debe aprobarla y activarla antes de capturar huellas.',
+      motivo: 'No hay una versión vigente de la autorización de tratamiento de datos para esta matrícula. Si ya está activa, revisa que el tipo de documento use la «Fecha de impresión» como fecha de referencia (así aplica también a matrículas anteriores); si no, el área jurídica debe aprobarla y activarla.',
     }
   }
   if (!autorizacion.firmada) {

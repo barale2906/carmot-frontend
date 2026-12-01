@@ -180,4 +180,22 @@ describe('matriculaService — estado académico', () => {
       expect(result.data.total_curso).toBe(1000000)
     })
   })
+
+  describe('descargarReporteMatriculados', () => {
+    it('pide el informe como blob con los filtros y toma el nombre de Content-Disposition', async () => {
+      const archivo = new Blob(['xls'])
+      api.get.mockResolvedValue({ data: archivo, headers: { 'content-disposition': 'attachment; filename="matriculados-2026-11-30.xls"' } })
+
+      const res = await matriculaService.descargarReporteMatriculados({ sede_id: 1 })
+
+      expect(api.get).toHaveBeenCalledWith(`${BASE}/reporte-matriculados`, { params: { sede_id: 1 }, responseType: 'blob' })
+      expect(res).toEqual({ archivo, nombre: 'matriculados-2026-11-30.xls' })
+    })
+
+    it('usa un nombre por defecto si la cabecera no viene', async () => {
+      api.get.mockResolvedValue({ data: new Blob([]), headers: {} })
+      const res = await matriculaService.descargarReporteMatriculados()
+      expect(res.nombre).toBe('matriculados.xls')
+    })
+  })
 })

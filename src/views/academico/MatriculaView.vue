@@ -121,15 +121,26 @@
           >
             Limpiar
           </button>
-          <button
-            v-if="canCrear"
-            type="button"
-            class="ml-auto flex h-9 items-center gap-2 rounded-lg bg-[#213360] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1a294d] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            @click="openCreate"
-          >
-            <NavIcon name="plus" class="size-4" />
-            Nueva matrícula
-          </button>
+          <div class="ml-auto flex items-center gap-3">
+            <button
+              v-if="can('aca_matriculas')"
+              type="button"
+              class="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              @click="informeOpen = true"
+            >
+              <NavIcon name="download" class="size-4" />
+              Informe de matriculados
+            </button>
+            <button
+              v-if="canCrear"
+              type="button"
+              class="flex h-9 items-center gap-2 rounded-lg bg-[#213360] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1a294d] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              @click="openCreate"
+            >
+              <NavIcon name="plus" class="size-4" />
+              Nueva matrícula
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -355,6 +366,14 @@
         </div>
       </div>
     </section>
+
+    <!-- ── Modal: informe de matriculados para entes de control ───────────── -->
+    <MatriculadosInformeModal
+      v-model="informeOpen"
+      :sedes="sedesRef"
+      :cursos="cursosRef"
+      :ciclos="ciclosRef"
+    />
 
     <!-- ── Modal: estado académico (cambio + historial) ───────────────────── -->
     <MatriculaEstadoAcademicoModal
@@ -646,6 +665,18 @@
           </div>
         </fieldset>
 
+        <fieldset class="rounded-lg border border-black/10 p-4">
+          <legend class="px-1 text-sm font-medium text-slate-900">Informe a entes de control</legend>
+          <MatriculaPoblacionCampos
+            class="mt-2"
+            :model-value="form"
+            :situaciones-ocupacionales="situacionesOcupacionales"
+            :niveles-sisben="nivelesSisben"
+            :errors="fieldErrors"
+            @update:model-value="Object.assign(form, $event)"
+          />
+        </fieldset>
+
         <FormInput
           v-model="form.motivo_cambio"
           label="Motivo del cambio"
@@ -834,12 +865,14 @@ import FormTextarea from '@/components/forms/FormTextarea.vue'
 import FormInputSearch from '@/components/forms/FormInputSearch.vue'
 import MatriculaWizardModal from '@/components/academico/MatriculaWizardModal.vue'
 import MatriculaEstadoAcademicoModal from '@/components/academico/MatriculaEstadoAcademicoModal.vue'
+import MatriculadosInformeModal from '@/components/academico/MatriculadosInformeModal.vue'
+import MatriculaPoblacionCampos from '@/components/academico/MatriculaPoblacionCampos.vue'
 import TrasladoModal from '@/components/traslados/TrasladoModal.vue'
 import { puedeTrasladar } from '@/utils/traslados.js'
 import { OPCIONES_ESTADO_ACADEMICO, claseEstadoAcademico } from '@/utils/estadoAcademico.js'
 import MatriculaDocumentosModal from '@/components/academico/MatriculaDocumentosModal.vue'
 import MatriculaHistorialCambiosModal from '@/components/academico/MatriculaHistorialCambiosModal.vue'
-import { datosMatriculaGuardada } from '@/composables/useMatriculaWizard.js'
+import { datosMatriculaGuardada, objectToOptions } from '@/composables/useMatriculaWizard.js'
 import { esMenorDeEdad, calcularEdad, CAMPOS_ACUDIENTE } from '@/utils/menorEdad.js'
 import { TIPOS_IDENTIFICACION } from '@/utils/identificacion.js'
 
@@ -912,9 +945,12 @@ const ciclosRef      = ref([])
 const estudiantesRef = ref([])
 const comercialesRef = ref([])
 const sedesRef       = ref([])
+const situacionesOcupacionales = ref([])
+const nivelesSisben  = ref([])
 
 // ─── Modales ──────────────────────────────────────────────────────────────────
 const wizardOpen = ref(false)
+const informeOpen = ref(false)
 const documentosModalOpen = ref(false)
 /** Matrícula cuyos documentos se muestran y si se abrió desde el listado (reimpresión). */
 const documentosData = ref(null)
@@ -922,6 +958,12 @@ const documentosReimpresion = ref(false)
 const modals = reactive({ edit: false, detail: false, delete: false, restore: false, forceDelete: false })
 
 // ─── Formulario de edición ────────────────────────────────────────────────────
+/** Datos del informe de matriculados que se corrigen al editar. */
+const CAMPOS_POBLACION_VACIOS = {
+  situacion_ocupacional: '', nivel_sisben: '',
+  desplazado: false, poblacion_frontera: false, cabeza_familia: false, reinsertado: false
+}
+
 const EMPTY_FORM = () => ({
   estudiante_id:      '',
   matriculado_por_id: '',
@@ -935,6 +977,7 @@ const EMPTY_FORM = () => ({
   nombre_contacto:    '',
   telefono_contacto:  '',
   correo_contacto:    '',
+  ...CAMPOS_POBLACION_VACIOS,
   ...Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, '']))
 })
 
@@ -1035,6 +1078,8 @@ async function loadFilters() {
     cursosRef.value      = res.data?.cursos      ?? []
     ciclosRef.value      = res.data?.ciclos       ?? []
     estudiantesRef.value = res.data?.estudiantes  ?? []
+    situacionesOcupacionales.value = objectToOptions(res.data?.situaciones_ocupacionales)
+    nivelesSisben.value  = objectToOptions(res.data?.niveles_sisben)
   } catch { /* silencioso */ }
 }
 
@@ -1194,6 +1239,12 @@ function openEdit(row) {
     nombre_contacto:    row.nombre_contacto   ?? '',
     telefono_contacto:  row.telefono_contacto ?? '',
     correo_contacto:    row.correo_contacto   ?? '',
+    situacion_ocupacional: row.situacion_ocupacional ?? '',
+    nivel_sisben:       row.nivel_sisben ? String(row.nivel_sisben) : '',
+    desplazado:         Boolean(row.desplazado),
+    poblacion_frontera: Boolean(row.poblacion_frontera),
+    cabeza_familia:     Boolean(row.cabeza_familia),
+    reinsertado:        Boolean(row.reinsertado),
     ...Object.fromEntries(CAMPOS_ACUDIENTE.map(campo => [campo, row[campo] ?? '']))
   })
 
@@ -1218,6 +1269,14 @@ async function submitEdit() {
     if (form.monto !== '')       payload.monto               = Number(form.monto)
     if (form.status !== '')      payload.status              = Number(form.status)
     payload.observaciones = form.observaciones || null
+    Object.assign(payload, {
+      situacion_ocupacional: form.situacion_ocupacional || null,
+      nivel_sisben:          form.nivel_sisben ? Number(form.nivel_sisben) : null,
+      desplazado:            form.desplazado,
+      poblacion_frontera:    form.poblacion_frontera,
+      cabeza_familia:        form.cabeza_familia,
+      reinsertado:           form.reinsertado
+    })
     if (form.motivo_cambio.trim()) payload.motivo_cambio = form.motivo_cambio.trim()
 
     // Un menor firma por medio de su acudiente: sus datos se corrigen aquí.

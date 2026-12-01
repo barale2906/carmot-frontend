@@ -133,6 +133,7 @@ const FIELD_STEP_MAP = {
   fecha_nacimiento: 4, genero: 4, estado_civil: 4, grupo_sanguineo: 4, rh: 4,
   direccion: 4, lugar_origen_id: 4, celular: 4, telefono: 4,
   nivel_educacion: 4, ocupacion: 4, empresa: 4, estrato: 4, regimen_salud: 4, eps_id: 4,
+  situacion_ocupacional: 4, nivel_sisben: 4, desplazado: 4, poblacion_frontera: 4, cabeza_familia: 4, reinsertado: 4,
   enfermedad_prioritaria: 4, enfermedad_detalle: 4, discapacidad: 4, tipo_discapacidad: 4, foto: 4,
   // Paso 1 — programación elegida (jornada)
   programacion_id: 1,
@@ -237,6 +238,8 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
     niveles_educacion:    {},
     regimenes_salud:      {},
     tipos_discapacidad:   {},
+    situaciones_ocupacionales: {},
+    niveles_sisben:       {},
     poblaciones:          [],
     eps:                  []
   })
@@ -260,6 +263,12 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
     estrato:                 '',
     regimen_salud:           '',
     eps_id:                  '',
+    situacion_ocupacional:   '',
+    nivel_sisben:            '',
+    desplazado:              false,
+    poblacion_frontera:      false,
+    cabeza_familia:          false,
+    reinsertado:             false,
     enfermedad_prioritaria:  false,
     enfermedad_detalle:      '',
     discapacidad:            false,
@@ -355,7 +364,9 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
     rhs:                 objectToOptions(catalogs.rhs),
     nivelesEducacion:    objectToOptions(catalogs.niveles_educacion),
     regimenesSalud:      objectToOptions(catalogs.regimenes_salud),
-    tiposDiscapacidad:   objectToOptions(catalogs.tipos_discapacidad)
+    tiposDiscapacidad:   objectToOptions(catalogs.tipos_discapacidad),
+    situacionesOcupacionales: objectToOptions(catalogs.situaciones_ocupacionales),
+    nivelesSisben:       objectToOptions(catalogs.niveles_sisben)
   }))
 
   const epsOpciones = computed(() =>
@@ -752,6 +763,12 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
         estrato:                 d.estrato                 ?? '',
         regimen_salud:           d.regimen_salud           ?? '',
         eps_id:                  d.eps_id ? String(d.eps_id) : '',
+        situacion_ocupacional:   d.situacion_ocupacional   ?? '',
+        nivel_sisben:            d.nivel_sisben ? String(d.nivel_sisben) : '',
+        desplazado:              Boolean(d.desplazado),
+        poblacion_frontera:      Boolean(d.poblacion_frontera),
+        cabeza_familia:          Boolean(d.cabeza_familia),
+        reinsertado:             Boolean(d.reinsertado),
         enfermedad_prioritaria:  Boolean(d.enfermedad_prioritaria),
         enfermedad_detalle:      d.enfermedad_detalle      ?? '',
         discapacidad:            Boolean(d.discapacidad),
@@ -844,6 +861,8 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
         catalogs.niveles_educacion    = data.niveles_educacion    ?? {}
         catalogs.regimenes_salud      = data.regimenes_salud      ?? {}
         catalogs.tipos_discapacidad   = data.tipos_discapacidad   ?? {}
+        catalogs.situaciones_ocupacionales = data.situaciones_ocupacionales ?? {}
+        catalogs.niveles_sisben       = data.niveles_sisben       ?? {}
       } else {
         throw filtersRes.reason
       }
@@ -1155,7 +1174,15 @@ export function useMatriculaWizard({ cursos, sedes, comerciales }) {
       empresa:         str(datosPersonales.empresa),
       estrato:         num(datosPersonales.estrato),
       regimen_salud:   str(datosPersonales.regimen_salud),
-      eps_id:          num(datosPersonales.eps_id)
+      eps_id:          num(datosPersonales.eps_id),
+
+      // ── Datos del informe de matriculados (opcionales) ────────────────────
+      situacion_ocupacional: str(datosPersonales.situacion_ocupacional),
+      nivel_sisben:          num(datosPersonales.nivel_sisben),
+      desplazado:            Boolean(datosPersonales.desplazado),
+      poblacion_frontera:    Boolean(datosPersonales.poblacion_frontera),
+      cabeza_familia:        Boolean(datosPersonales.cabeza_familia),
+      reinsertado:           Boolean(datosPersonales.reinsertado)
     }
 
     // Elimina los campos opcionales que son undefined (no enviados al backend)
@@ -1309,6 +1336,8 @@ function _defaultDatosPersonales() {
     fecha_nacimiento: '', genero: '', estado_civil: '', grupo_sanguineo: '', rh: '',
     direccion: '', lugar_origen_id: '', celular: '', telefono: '',
     nivel_educacion: '', ocupacion: '', empresa: '', estrato: '', regimen_salud: '', eps_id: '',
+    situacion_ocupacional: '', nivel_sisben: '',
+    desplazado: false, poblacion_frontera: false, cabeza_familia: false, reinsertado: false,
     enfermedad_prioritaria: false, enfermedad_detalle: '', discapacidad: false, tipo_discapacidad: '', foto: null
   }
 }

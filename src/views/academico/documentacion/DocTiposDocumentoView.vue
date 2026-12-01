@@ -176,6 +176,7 @@
             v-model="form.campo_fecha_referencia"
             label="Fecha de referencia"
             placeholder="Fecha de impresión del documento"
+            help="Define qué versión de la plantilla se usa. Con la fecha de impresión siempre se aplica la versión vigente hoy, también a matrículas anteriores (ideal para la autorización de datos). Con la fecha de matrícula se aplica la versión que regía ese día."
             :options="camposFechaOptions"
             :disabled="!form.entidad_type"
             :error="formErrors.campo_fecha_referencia?.[0]"
@@ -296,7 +297,12 @@ const statusFormOptions = computed(() => statusOptions.value.map((o) => ({ value
 
 const camposFechaOptions = computed(() => {
   const entidad = entidades.value.find((e) => e.entidad_type === form.entidad_type)
-  return (entidad?.campos_fecha ?? []).map((campo) => ({ value: campo, label: etiquetaCampoFecha(campo) }))
+  // Sin campo de fecha el documento usa la versión vigente el día que se imprime o se firma; la opción
+  // vacía permite volver a ese comportamiento después de haber elegido un campo.
+  return [
+    { value: '', label: 'Fecha de impresión del documento' },
+    ...(entidad?.campos_fecha ?? []).map((campo) => ({ value: campo, label: etiquetaCampoFecha(campo) })),
+  ]
 })
 
 async function loadFilters() {
